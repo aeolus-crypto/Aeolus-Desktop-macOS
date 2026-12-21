@@ -1,0 +1,23 @@
+macOS: RandomX interpreter, as on iOS
+
+The desktop engine runs under the hardened runtime. RandomX's JIT needs MAP_JIT, which the hardened
+runtime refuses without the com.apple.security.cs.allow-jit entitlement; the light VM then fails and
+rx-slow-hash aborts the process. The wallet only hashes a few blocks, so the interpreter is fast
+enough and the app needs no JIT entitlement. Applies after 0002-ios-randomx-no-jit.patch.
+
+diff --git a/src/crypto/rx-slow-hash.c b/src/crypto/rx-slow-hash.c
+--- a/src/crypto/rx-slow-hash.c
++++ b/src/crypto/rx-slow-hash.c
+@@ -132,9 +132,11 @@
+   }
+ 
+   flags = randomx_get_flags();
+-#if defined(__APPLE__) && TARGET_OS_IPHONE
++#if defined(__APPLE__)
+   // iOS: no JIT. Apps cannot map executable memory (the kernel kills the process on the first
+   // jump into the generated code), so RandomX runs in its interpreter.
++  // macOS: the same, so the hardened runtime needs no allow-jit entitlement (without it, MAP_JIT
++  // fails and the light VM aborts the engine).
+   flags &= ~(RANDOMX_FLAG_JIT | RANDOMX_FLAG_SECURE);
+ #endif
+ 

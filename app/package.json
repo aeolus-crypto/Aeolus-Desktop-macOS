@@ -1,0 +1,111 @@
+{
+  "name": "aeolus-wallet",
+  "productName": "Aeolus Wallet",
+  "version": "1.0.0",
+  "description": "Aeolus Wallet v1.0: a non-custodial Zephyr wallet",
+  "main": "src/main/main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "author": {
+    "name": "Aeolus",
+    "email": "aeoluswallet@protonmail.com"
+  },
+  "homepage": "https://github.com/aeolus-crypto",
+  "scripts": {
+    "www": "node scripts/prepare_www.js",
+    "start": "npm run www && electron .",
+    "test": "node --test tests/*.test.js",
+    "dist:mac": "npm run www && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.aeolus.wallet.desktop",
+    "productName": "Aeolus Wallet",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/www",
+        "to": "www"
+      },
+      {
+        "from": "resources/icons/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/bin-mac/${arch}",
+        "to": "bin",
+        "filter": [
+          "aeolus-engine",
+          "tor"
+        ]
+      }
+    ],
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "publish": null,
+    "artifactName": "Aeolus-Wallet-v1.0-mac-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build-res"
+    },
+    "afterPack": "scripts/sign_helpers.js",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.finance",
+      "icon": "build-res/icon.png",
+      "minimumSystemVersion": "13.0",
+      "identity": "-",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build-res/entitlements.mac.plist",
+      "entitlementsInherit": "build-res/entitlements.mac.plist",
+      "signIgnore": [
+        "/Contents/Resources/bin/"
+      ],
+      "extendInfo": {
+        "NSCameraUsageDescription": "Aeolus Wallet uses the camera to scan payment QR codes."
+      }
+    },
+    "dmg": {
+      "title": "Aeolus Wallet",
+      "contents": [
+        {
+          "x": 140,
+          "y": 180,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 180,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  },
+  "overrides": {
+    "tar": "8.1.10",
+    "semver": "7.8.6"
+  }
+}

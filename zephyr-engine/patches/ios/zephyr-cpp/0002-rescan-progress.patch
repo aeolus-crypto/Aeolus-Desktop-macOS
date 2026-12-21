@@ -1,0 +1,13 @@
+diff --git a/src/wallet/monero_wallet_full.cpp b/src/wallet/monero_wallet_full.cpp
+index 7b9a0fb..d81409d 100644
+--- a/src/wallet/monero_wallet_full.cpp
++++ b/src/wallet/monero_wallet_full.cpp
+@@ -4020,7 +4020,7 @@ namespace monero {
+       if (m_is_connected && is_daemon_synced()) {
+ 
+         // rescan blockchain if requested
+-        if (rescan) m_w2->rescan_blockchain(false);
++        if (rescan) m_w2->rescan_blockchain(false, false);
+ 
+         // sync wallet
+         result = sync_aux(start_height);

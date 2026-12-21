@@ -1,0 +1,51 @@
+# Builds the engine, tor and the DMG on GitHub's Apple Silicon and Intel runners, then runs the tests
+# there. Started by hand only: macOS runner minutes are billed at a higher rate on private repositories.
+name: macOS app
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15, out: arm64 }
+          - { arch: x86_64, runner: macos-15-intel, out: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools
+        run: |
+          command -v pkg-config >/dev/null || brew install pkgconf
+          cmake --version | head -1; xcrun clang --version | head -1
+      - name: Cache sources and dependency prefix
+        uses: actions/cache@v4
+        with:
+          path: |
+            macos/work/sources
+            macos/work/prefix-${{ matrix.arch }}
+          key: macos-deps-${{ matrix.arch }}-${{ hashFiles('macos/deps.env', 'macos/build_engine.sh') }}
+      - name: Build tor
+        run: macos/build_tor.sh ${{ matrix.arch }}
+      - name: Build engine
+        run: macos/build_engine.sh ${{ matrix.arch }}
+      - name: Test and package
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+          npm run www
+          npx electron-builder --mac dmg --${{ matrix.out }}
+          codesign --verify --deep --strict --verbose=2 dist/mac*/"Aeolus Wallet.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeolus-wallet-macos-${{ matrix.out }}
+          path: |
+            app/dist/*.dmg
+            app/resources/bin-mac/${{ matrix.out }}/BUILDINFO*
+          if-no-files-found: error
