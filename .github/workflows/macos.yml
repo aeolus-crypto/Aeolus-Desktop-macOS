@@ -1,7 +1,14 @@
 # Builds the engine, tor and the DMG on GitHub's Apple Silicon and Intel runners, then runs the tests
 # there. Started by hand only: macOS runner minutes are billed at a higher rate on private repositories.
 name: macOS app
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Which Mac to build for
+        type: choice
+        options: [both, arm64, x86_64]
+        default: both
 permissions:
   contents: read
 jobs:
@@ -9,9 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: arm64, runner: macos-15, out: arm64 }
-          - { arch: x86_64, runner: macos-15-intel, out: x64 }
+        include: ${{ fromJSON(inputs.arch == 'arm64' && '[{"arch":"arm64","runner":"macos-15","out":"arm64"}]' || inputs.arch == 'x86_64' && '[{"arch":"x86_64","runner":"macos-15-intel","out":"x64"}]' || '[{"arch":"arm64","runner":"macos-15","out":"arm64"},{"arch":"x86_64","runner":"macos-15-intel","out":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     steps:
