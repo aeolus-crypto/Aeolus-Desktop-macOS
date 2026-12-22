@@ -107,21 +107,20 @@
 
   var WP = null;
   function abDefault() {
-    // The built-in contacts can't be removed: put them back on every save, and hide their delete buttons.
+    // The built-in contact can't be removed: put it back on every save, and hide its delete button.
     var oL = window.abLoad, oS = window.abStore, oRn = window.abRender;
-    var DEV = [
-      { n: 'Developer', a: 'ZEPHYR2GA22RuEDYd9PeNZb2jQhxxbXDJdyVh5QeqFgzQ82ar1oLUKRAEu69JYT27oZYf8xXXdHQhQ6Ejs4TZS1GVc1PRWZVyNY4z' },
-      { n: 'Developer Tip', a: 'ZEPHYR38oDGYLyrSoYdbCKQnZkKf6UoV96wsqcWQM2u59pjmmAAwQNdWosZ4xd6erpFsQa6ubxzfZ3FYJHhv2qSqGbWM79DRR7W44' }
-    ];
+    var TIP = { n: 'Tip Developer', a: 'ZEPHYR3E2UhHa4tqXWs3DBHpRbQBDrX8p4eK6F3R4iozWH4zBJeG2LicLtejgizbMW3tMvemM3X6iFTnsE61mSFrFnttJDVM5uR5D' };
+    // Earlier versions saved their built-in contacts with the user's own.
+    var RETIRED = /^ZEPHYR(2GA22RuEDYd9PeNZb2jQ|38oDGYLyrSoYdbCKQnZk)/;
     var fix = function (l) {
-      var own = (l || []).filter(function (c) { return !DEV.some(function (d) { return d.a === c.a; }); });
-      return DEV.map(function (d) { return { n: d.n, a: d.a }; }).concat(own);
+      var own = (l || []).filter(function (c) { return c.a !== TIP.a && !RETIRED.test(c.a); });
+      return [{ n: TIP.n, a: TIP.a }].concat(own);
     };
     if (oL) window.abLoad = function () { return fix(oL.apply(this, arguments)); };
     if (oS) window.abStore = function (l) { return oS.call(this, fix(l)); };
     if (oRn) window.abRender = function () {
       var r = oRn.apply(this, arguments);
-      DEV.forEach(function (_, i) { var d = document.querySelector('#ab-list .ab-del[data-i="' + i + '"]'); if (d) d.remove(); });
+      var d = document.querySelector('#ab-list .ab-del[data-i="0"]'); if (d) d.remove();
       return r;
     };
   }
