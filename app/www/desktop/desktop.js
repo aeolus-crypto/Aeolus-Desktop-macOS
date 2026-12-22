@@ -107,18 +107,23 @@
 
   var WP = null;
   function abDefault() {
-    try {
-      var A = 'ZEPHYR2GA22RuEDYd9PeNZb2jQhxxbXDJdyVh5QeqFgzQ82ar1oLUKRAEu69JYT27oZYf8xXXdHQhQ6Ejs4TZS1GVc1PRWZVyNY4z';
-      void A;
-    } catch (e) {}
-    // The Developer contact can't be removed: put it back on every save, and hide its delete button.
+    // The built-in contacts can't be removed: put them back on every save, and hide their delete buttons.
     var oL = window.abLoad, oS = window.abStore, oRn = window.abRender;
-    var DEV = { n: 'Developer', a: 'ZEPHYR2GA22RuEDYd9PeNZb2jQhxxbXDJdyVh5QeqFgzQ82ar1oLUKRAEu69JYT27oZYf8xXXdHQhQ6Ejs4TZS1GVc1PRWZVyNY4z' };
-    var fix = function (l) { l = (l || []).filter(function (c) { return c.a !== DEV.a; }); l.unshift({ n: DEV.n, a: DEV.a }); return l; };
+    var DEV = [
+      { n: 'Developer', a: 'ZEPHYR2GA22RuEDYd9PeNZb2jQhxxbXDJdyVh5QeqFgzQ82ar1oLUKRAEu69JYT27oZYf8xXXdHQhQ6Ejs4TZS1GVc1PRWZVyNY4z' },
+      { n: 'Developer Tip', a: 'ZEPHYR38oDGYLyrSoYdbCKQnZkKf6UoV96wsqcWQM2u59pjmmAAwQNdWosZ4xd6erpFsQa6ubxzfZ3FYJHhv2qSqGbWM79DRR7W44' }
+    ];
+    var fix = function (l) {
+      var own = (l || []).filter(function (c) { return !DEV.some(function (d) { return d.a === c.a; }); });
+      return DEV.map(function (d) { return { n: d.n, a: d.a }; }).concat(own);
+    };
     if (oL) window.abLoad = function () { return fix(oL.apply(this, arguments)); };
     if (oS) window.abStore = function (l) { return oS.call(this, fix(l)); };
-    if (oRn) window.abRender = function () { var r = oRn.apply(this, arguments);
-      var d = document.querySelector('#ab-list .ab-del[data-i="0"]'); if (d) d.remove(); return r; };
+    if (oRn) window.abRender = function () {
+      var r = oRn.apply(this, arguments);
+      DEV.forEach(function (_, i) { var d = document.querySelector('#ab-list .ab-del[data-i="' + i + '"]'); if (d) d.remove(); });
+      return r;
+    };
   }
   // Show the onion node as "aeolus.onion" everywhere, never the long address.
   function onionName() {
