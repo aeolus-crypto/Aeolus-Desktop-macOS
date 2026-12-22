@@ -179,7 +179,6 @@ textarea{resize:none;line-height:1.65}
 #recent-txs .tr > div:first-child,#all-txs .tr > div:first-child{gap:clamp(8px,3vw,12px) !important}
 #home-scroll #tot-label{margin-bottom:calc(4px + var(--t)*0.0222) !important}
 #home-scroll #tot-sub{margin-top:calc(4px + var(--t)*0.0222) !important;min-height:0 !important}
-#home-scroll #tot-dots{margin-top:calc(6px + var(--t)*0.0222) !important}
 #total-bal{font-size:clamp(28px,min(11vw,6.4vh),52px) !important}
 #page-home.fit1 #tot-sub{display:none}
 #page-home.tight #home-assets .tr{padding-top:1px !important;padding-bottom:1px !important}
@@ -248,14 +247,12 @@ textarea{resize:none;line-height:1.65}
 .skel{background:linear-gradient(90deg,var(--dim) 25%,rgba(232,238,255,0.12) 50%,var(--dim) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:8px;}
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .skel-line{height:14px;margin-bottom:8px;}
-.skel-bal{height:48px;width:60%;margin:0 auto;}
 .skel-card{height:72px;border-radius:20px;margin-bottom:12px;}
 #skeleton-home{padding:6px 24px 0;}
 .ab-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--dim2)}
 .ab-av{width:40px;height:40px;border-radius:13px;background:var(--dim);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:var(--accent);flex-shrink:0}
 .ab-nm{font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ab-ad{font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:2px}
-.ab-x{background:none;border:none;color:var(--muted);font-size:18px;padding:6px 8px;cursor:pointer}
 .ab-btn{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:var(--dim);border:1px solid var(--border);border-radius:10px;padding:7px 9px;cursor:pointer;display:flex;align-items:center}
 #sh-book{z-index:260}
 .hf-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 24px 8px;flex-shrink:0}
@@ -268,24 +265,6 @@ textarea{resize:none;line-height:1.65}
 .hf-pill.fill{flex:1 1 0;min-width:0}
 </style>
 
-<style id="native-scan-css">
-  html.scanner-active, body.scanner-active { background: transparent !important; }
-  body.scanner-active #qr-scanner-modal { background: transparent !important; visibility:visible; }
-  body.scanner-active #qr-scanner-modal .qr-frame-box { background: transparent !important; }
-  body.scanner-active #qr-scanner-modal video,
-  body.scanner-active #qr-scanner-modal #qr-display-canvas { display:none !important; }
-
-  #qr-scan-mask{
-    position:fixed; inset:0; z-index:299; pointer-events:none; display:none;
-  }
-  body.scanner-active #qr-scan-mask{ display:block; }
-  #qr-scan-mask .hole{
-    position:absolute; top:50%; left:50%; width:280px; height:280px;
-    transform:translate(-50%,-52%);
-    border-radius:22px;
-    box-shadow:0 0 0 100vmax rgba(8,11,20,0.97);
-  }
-</style>
 </head>
 <body>
 <div id="app">
@@ -857,7 +836,6 @@ textarea{resize:none;line-height:1.65}
   </div>
 </div>
 
-<div id="qr-scan-mask"><div class="hole"></div></div>
 <div id="qr-scanner-modal" style="display:none;position:fixed;inset:0;background:rgba(8,11,20,1);z-index:300;flex-direction:column;align-items:center;justify-content:center;gap:20px">
   <div style="text-align:center">
     <div style="font-size:17px;font-weight:700;margin-bottom:6px">Scan QR Code</div>
@@ -866,7 +844,6 @@ textarea{resize:none;line-height:1.65}
   <div class="qr-frame-box" style="position:relative;width:260px;height:260px;border-radius:20px;border:2px solid var(--accent);box-shadow:0 0 0 6px var(--accent-glow);overflow:hidden;background:transparent" onclick="var v=document.getElementById('qr-video');if(v)v.play().catch(function(){})">
     <video id="qr-video" autoplay muted playsinline webkit-playsinline
            style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none"></video>
-    <canvas id="qr-display-canvas" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none"></canvas>
     <canvas id="qr-canvas" style="display:none"></canvas>
     <div id="qr-fallback-overlay" style="display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px;background:rgba(8,11,20,0.92);z-index:2"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span style="color:rgba(255,255,255,0.4);font-size:11px;text-align:center">No camera access</span></div>
   </div>
@@ -999,7 +976,7 @@ textarea{resize:none;line-height:1.65}
 
 <div id="toast"></div>
 
-<!-- Native wallet bridge (zephyr-java): engine, keys, node HTTP, prices. Must load before the main script. -->
+<!-- Must load before the main script. -->
 <script src="zephyr-native.js"></script>
 
 <script>
@@ -2016,17 +1993,6 @@ function enterApp(){
   setTimeout(_kickSync, 1200);
 }
 
-function _eachLimited(items, limit, fn){
-  var i = 0;
-  function next(){
-    if(i >= items.length) return Promise.resolve();
-    var it = items[i++];
-    return Promise.resolve().then(function(){ return fn(it); }).catch(function(){}).then(next);
-  }
-  var runners = [];
-  for(var k = 0; k < Math.min(limit, items.length); k++) runners.push(next());
-  return Promise.all(runners);
-}
 var _fixTsRan = false;
 async function fixTxTimestamps(){
   if(_fixTsRan || !W.transactions.length) return;
@@ -2840,7 +2806,6 @@ function updNodePage(){
     if(card)card.style.borderColor=i===selectedNodeIdx?'var(--accent)':'var(--border)';
   });
 }
-function selectNode(idx){selectedNodeIdx=idx;W.nodeUrl=getAllNodes()[idx].url;save();updNodePage();}
 
 function fixNodeUrl(url) {
   if (!url) return 'https://node.lateo.dev:443';
@@ -4573,12 +4538,6 @@ async function fillTxids(){
   }catch(e){ console.warn('[TXID] lookup failed:', e && e.message); return 0; }
 }
 
-function fmtBlocks(n){
-  if(n>1000000)return (n/1000000).toFixed(1)+'M blocks';
-  if(n>1000)return (n/1000).toFixed(0)+'K blocks';
-  return n+' blocks';
-}
-
 async function fetchTxsFromDaemon(){
   if(!W.wallet) return;
   _nTxMeta = null;
@@ -4666,7 +4625,7 @@ async function syncNow(){
   doBlockchainSync().finally(stopSyncUI);
 }
 
-let qrStream=null, qrAnimFrame=null, jsQRLoaded=false, usingCapScanner=false;
+let qrStream=null, qrAnimFrame=null, jsQRLoaded=false;
 
 function loadJsQR(cb){
   if(jsQRLoaded){cb();return;}
@@ -4676,39 +4635,6 @@ function loadJsQR(cb){
   s.onload=()=>{jsQRLoaded=true;cb();};
   s.onerror=()=>cb();
   document.head.appendChild(s);
-}
-
-async function startNativeQrScan(){
-  try{
-    var P = (window.Capacitor && Capacitor.Plugins) ? Capacitor.Plugins.BarcodeScanner : null;
-    if(!P){ return false; }
-    var sup = await P.isSupported();
-    if(!sup || !sup.supported){ return false; }
-    var perm = await P.requestPermissions();
-    if(perm.camera !== 'granted' && perm.camera !== 'limited'){
-      setText('qr-scan-status','Camera permission needed \u2014 paste the address instead');
-      showQrPasteFallback(); return true;
-    }
-    document.documentElement.classList.add('scanner-active');
-    document.body.classList.add('scanner-active');
-    if(window._qrScanListener){ try{ await window._qrScanListener.remove(); }catch(e){} window._qrScanListener=null; }
-    window._qrScanListener = await P.addListener('barcodeScanned', function(ev){
-      var val = ev && ev.barcode ? (ev.barcode.rawValue || ev.barcode.displayValue) : null;
-      if(val){
-        try{ P.stopScan(); }catch(e){}
-        closeQrScanner();
-        handleQrResult(val);
-      }
-    });
-    setText('qr-scan-status','Point at a QR code');
-    await P.startScan({ formats: ['QR_CODE'] });
-    return true;
-  }catch(e){
-    console.warn('[CAM] native startScan failed:', e && e.message);
-    document.documentElement.classList.remove('scanner-active');
-    document.body.classList.remove('scanner-active');
-    return false;
-  }
 }
 
 var _qrTarget = null;
@@ -4721,17 +4647,10 @@ function openQrScanner(target){
   var modal = document.getElementById('qr-scanner-modal');
   if(modal) modal.style.display='flex';
   setText('qr-scan-status','Opening camera\u2026');
-  if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
-    console.log('[CAM] using WebView getUserMedia scanner');
-    _openQrScanner_webview();
-    return;
-  }
-  console.log('[CAM] no getUserMedia — trying native scanner bridge');
-  startNativeQrScan().then(function(handled){ if(!handled){ _openQrScanner_webview(); } });
+  _openQrScanner_webview();
 }
 
 function _openQrScanner_webview(){
-  usingCapScanner = false;
   var modal = document.getElementById('qr-scanner-modal');
   if(modal) modal.style.display='flex';
   setText('qr-scan-status','Opening camera\u2026');
@@ -4741,17 +4660,6 @@ function _openQrScanner_webview(){
   if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
     startWebCamScanner();
     return;
-  }
-
-  if(window.AndroidSettings && window.AndroidSettings.openNativeCamera){
-    if(window.AndroidSettings.hasCameraPermission && !window.AndroidSettings.hasCameraPermission()){
-      if(window.AndroidSettings.requestCameraPermission){ window.AndroidSettings.requestCameraPermission(); return; }
-    }
-    usingCapScanner = true;
-    var dc = document.getElementById('qr-display-canvas');
-    if(dc) dc.style.display='block';
-    try{ window.AndroidSettings.openNativeCamera(); return; }
-    catch(e){ console.warn('[CAM] native open failed:', e); usingCapScanner=false; if(dc) dc.style.display='none'; }
   }
 
   setText('qr-scan-status','Camera not supported \u2014 paste the address instead');
@@ -4890,49 +4798,6 @@ function _qrScanLoop(){
   qrAnimFrame = requestAnimationFrame(_qrScanLoop);
 }
 
-window.onCameraPermissionResult = function(granted){
-  if(granted){ var _savedTarget = _qrTarget; setTimeout(function(){ openQrScanner(_savedTarget); }, 150); }
-  else { var p=document.getElementById('cam-perm-modal'); if(p) p.style.display='flex'; }
-};
-
-window.onNativeCameraReady = function(){
-  setText('qr-scan-status','Align QR code within the frame');
-};
-
-window.onNativeCameraError = function(msg){
-  console.warn('[CAM] Error:', msg);
-  document.getElementById('qr-scanner-modal').style.display='none';
-  document.getElementById('cam-perm-modal').style.display='flex';
-};
-
-window.onNativeCameraFrame = function(dataUrl){
-  window._qrNativeGotFrame = true;
-  clearTimeout(window._qrNativeTimeout);
-  if(!window._nativeCamImg) window._nativeCamImg = new Image();
-  window._nativeCamImg.onload = function(){
-    var img = window._nativeCamImg;
-    var dc = document.getElementById('qr-display-canvas');
-    if(dc){
-      dc.style.display='block';
-      dc.width = img.width; dc.height = img.height;
-      dc.getContext('2d').drawImage(img, 0, 0);
-    }
-    if(typeof jsQR === 'undefined') return;
-    var qc = document.createElement('canvas');
-    qc.width = img.width; qc.height = img.height;
-    var qctx = qc.getContext('2d', {willReadFrequently:true});
-    qctx.drawImage(img, 0, 0);
-    var data = qctx.getImageData(0, 0, qc.width, qc.height);
-    var code = jsQR(data.data, data.width, data.height, {inversionAttempts:'dontInvert'});
-    if(code && code.data){
-      if(window.AndroidSettings && window.AndroidSettings.closeNativeCamera) window.AndroidSettings.closeNativeCamera();
-      closeQrScanner();
-      handleQrResult(code.data);
-    }
-  };
-  window._nativeCamImg.src = dataUrl;
-};
-
 function closeCamPermModal(){
   var p = document.getElementById('cam-perm-modal');
   if(p) p.style.display='none';
@@ -4945,23 +4810,6 @@ function _openAppSettings(){
       return;
     }
   }catch(e){ console.warn('[CAM] AndroidSettings bridge failed:',e); }
-  try{
-    if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativeSettings){
-      window.Capacitor.Plugins.NativeSettings.openAndroid({option:'application_details'});
-      return;
-    }
-  }catch(e){}
-  try{
-    if(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App){
-      window.Capacitor.Plugins.App.openUrl({url:'package:com.aeolus.wallet'});
-      return;
-    }
-  }catch(e){}
-  try{
-    window.location.href = 'intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;data=package:com.aeolus.wallet;launchFlags=0x10000000;end';
-    return;
-  }catch(e){}
-  toast('Settings → Apps → Aeolus → Permissions → Camera → Allow', 5000);
 }
 
 function showQrPasteFallback(){
@@ -4971,16 +4819,10 @@ function showQrPasteFallback(){
 
 function closeQrScanner(){
   _qrOpenGen++;
-  try{ if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.BarcodeScanner){ Capacitor.Plugins.BarcodeScanner.stopScan(); } }catch(e){}
-  try{ if(window._qrScanListener){ window._qrScanListener.remove(); window._qrScanListener=null; } }catch(e){}
   if(window._qrFocusIv){ clearInterval(window._qrFocusIv); window._qrFocusIv=null; }
-  document.documentElement.classList.remove('scanner-active');
-  document.body.classList.remove('scanner-active');
   var m=document.getElementById('qr-scanner-modal'); if(m) m.style.display='none';
   var p=document.getElementById('cam-perm-modal');   if(p) p.style.display='none';
   var fb=document.getElementById('qr-fallback-overlay'); if(fb) fb.style.display='none';
-  clearTimeout(window._qrNativeTimeout);
-  window._qrNativeGotFrame = false;
   if(qrAnimFrame){ cancelAnimationFrame(qrAnimFrame); qrAnimFrame=null; }
   // Release the camera — otherwise the LED/stream stays on and the next open fails
   if(qrStream){
@@ -4989,8 +4831,6 @@ function closeQrScanner(){
   }
   var vid=document.getElementById('qr-video');
   if(vid){ try{ vid.pause(); }catch(e){} vid.srcObject=null; vid.onclick=null; vid.style.display='none'; }
-  var dc=document.getElementById('qr-display-canvas'); if(dc) dc.style.display='none';
-  try{ if(window.AndroidSettings&&window.AndroidSettings.closeNativeCamera) window.AndroidSettings.closeNativeCamera(); }catch(e){}
 }
 
 function parseQrPayload(content){
@@ -5371,7 +5211,6 @@ function txRow(tx, expandable){
   const dtStr = _fmtDateTime(tx.timestamp);
 
   const usd = _balHidden() ? '••••' : fmtFiat(tx.amount*(((W.prices&&W.prices[tx.asset])||0)));
-  const txidShort = tx.txid ? tx.txid.slice(0,8)+'...'+tx.txid.slice(-6) : '';
   const statusBadge = failed
     ? '<span style="font-size:9px;background:rgba(255,75,75,0.2);color:var(--coral);border-radius:4px;padding:1px 5px;margin-left:6px;font-weight:700">FAILED</span>'
     : (pending ? '<span style="font-size:9px;background:rgba(251,191,36,0.2);color:var(--yellow);border-radius:4px;padding:1px 5px;margin-left:6px;font-weight:700">PENDING</span>' : '');
@@ -5595,24 +5434,6 @@ async function cpApply(oldPin, newPin){
 
 function seedPinDel(){if(_seedRevealBuf.length>0){_seedRevealBuf=_seedRevealBuf.slice(0,-1);updDots('seed-pin-dots','seed-pd',_seedRevealBuf);}}
 function copyAddr(){if(!(W.wallet&&W.wallet.address))return;_copyText(curRecvAddr());toast('Address copied!');}
-function shareAddr(){
-  if(!W.wallet || !W.wallet.address) return;
-  var addr = curRecvAddr();
-  var text = addr + '\n\nSent via Aeolus Wallet — private Zephyr payments.';
-  if(navigator.share){
-    navigator.share({
-      title: 'My Zephyr Address',
-      text: text,
-      url: 'https://zephyrprotocol.com'
-    }).catch(function(){});
-  } else {
-    try{
-      if(navigator.clipboard) navigator.clipboard.writeText(text);
-      else{ var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove(); }
-      toast('Address copied — paste into any app to share', 3000);
-    }catch(e){}
-  }
-}
 function showRescanOptions(){
   const panel = document.getElementById('rescan-panel');
   if(!panel) return;
@@ -5833,7 +5654,6 @@ async function doWipe(opts){
   }
 }
 
-// Wait for the wallet bridge before booting.
 if(window.Capacitor){
   document.addEventListener('deviceready', function(){
     if(_fiat() !== 'USD') refreshFx(false);
@@ -5873,7 +5693,6 @@ function fitTabletScale(){
 window.addEventListener('resize', fitTabletScale);
 window.addEventListener('orientationchange', function(){ setTimeout(fitTabletScale, 250); });
 
-let _appVisible = true;
 let _lockTimer = null;
 
 function lockWallet(){

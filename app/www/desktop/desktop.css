@@ -84,7 +84,6 @@ body.dsk-nav #app{left:var(--side-w)}
 #tot-card::after{content:'';position:absolute;inset:-40% -10% auto auto;width:60%;height:140%;background:radial-gradient(closest-side,rgba(255,255,255,.22),transparent);transform:rotate(25deg);pointer-events:none}
 .pk{background:rgba(255,255,255,.05) !important;border:1px solid var(--glass-edge) !important}
 .pk:hover{background:rgba(124,92,252,.22) !important}
-.btn.bp,.bp{box-shadow:0 14px 34px -12px rgba(124,92,252,.8)}
 input,textarea,select{background:rgba(255,255,255,.045) !important;border-color:var(--glass-edge) !important}
 input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shadow:0 0 0 4px rgba(124,92,252,.18)}
 .sh,.modal,#send-confirm-modal>div{backdrop-filter:var(--glass-blur)}
@@ -149,7 +148,6 @@ input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shad
 #page-onboard img{box-shadow:0 18px 50px -10px rgba(124,92,252,.7)}
 
 #dsk-bar .t{display:none}
-#dsk-chip-enc{display:none !important}
 
 .page>.scroll,.page>.ph,.page>.sw-body,.page>div:not(.ph){max-width:1040px}
 
@@ -228,7 +226,6 @@ body.dsk-min{--m-line:rgba(255,255,255,.07);--m-mut:rgba(232,238,255,.5);--m-dim
 #page-onboard .m-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:none !important;padding:40px}
 #page-onboard .m-logo{width:88px;height:88px;border-radius:22px;box-shadow:0 20px 60px rgba(124,92,252,.35)}
 #page-onboard .m-row{display:flex;gap:14px;margin-top:44px}
-.dsk-min .m-foot.c{position:absolute;bottom:40px;left:0;right:0;display:flex;justify-content:center;gap:10px;font-size:13px;color:var(--m-dim)}
 .dsk-min .m-pin{padding:56px 110px 40px !important;justify-content:flex-start !important;align-items:stretch !important}
 .dsk-min .m-pin>*{max-width:none !important;width:auto !important}
 .dsk-min .m-pin>div:last-child{flex:1;background:none !important;padding:0 !important;gap:0 !important;justify-content:center !important}
@@ -387,7 +384,6 @@ body.dsk-min{--m-line:rgba(255,255,255,.07);--m-mut:rgba(232,238,255,.5);--m-dim
 .dsk-min .lp{display:flex;align-items:baseline;gap:10px;margin-top:10px}.dsk-min .lp b{font-size:26px;font-weight:700;letter-spacing:-.5px}.dsk-min .lp span{font-size:12px;color:rgba(232,238,255,.45)}
 .dsk-min .chart svg{width:100%;height:170px;display:block;margin-top:6px}
 .dsk-min .m-cload{height:170px;display:grid;place-items:center;font-size:13px;color:var(--m-dim)}
-.dsk-min .m-crng{display:flex;justify-content:space-between;font-size:11px;color:var(--m-dim);margin-top:4px}
 @media (max-width:1180px){.dsk-min .zrow.c6{grid-template-columns:repeat(3,1fr)}}
 @media (max-height:760px){.dsk-min .chart svg,.dsk-min .m-cload{height:120px}.dsk-min .zs{margin-top:16px}}
 .dsk-min #tot-card,.dsk-min #home-assets .tr,.dsk-min #recent-txs>*,.dsk-min .m-grp .si2,.dsk-min .m-grp .row,.dsk-min #page-swap .sw-sel,.dsk-min #page-swap input,.dsk-min #page-swap .sw-box,.dsk-min .m-inwords .sw,.dsk-min .m-inwords input{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
