@@ -19,7 +19,7 @@ stop() { echo "$*" >&2; exit 1; }
 case "$ROOT" in *[[:space:]]*) stop "Move this folder to a path without spaces: $ROOT" ;; esac
 xcode-select -p >/dev/null 2>&1 || stop "Install Apple's command line tools first: xcode-select --install"
 for T in cmake pkg-config node npm python3; do
-  command -v "$T" >/dev/null || stop "Missing: $T. Install the tools with: brew install cmake pkgconf node@22"
+  command -v "$T" >/dev/null || stop "Missing: $T. See step 2 of Build it in README.md."
 done
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
   stop "Node.js 22.12 or newer is needed (this is $(node --version))."

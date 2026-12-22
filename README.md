@@ -19,11 +19,20 @@ Use the macOS 12 build only on a Mac that can't update to macOS 13. It needs an 
 ## Build it
 
 1. Install Apple's command line tools: `xcode-select --install`
-2. Install [Homebrew](https://brew.sh), then the build tools:
+2. Install the build tools. On Apple Silicon, with [Homebrew](https://brew.sh):
 
    ```sh
    brew install cmake pkgconf node@22
    export PATH="$(brew --prefix node@22)/bin:$PATH"
+   ```
+
+   On Intel, Homebrew no longer makes ready-built packages and would compile Node.js itself, which is slow
+   and can fail. Install [Node.js 22](https://nodejs.org/en/download) (the macOS x64 installer) and
+   [CMake](https://cmake.org/download/) (drag it to Applications) from their own sites, then:
+
+   ```sh
+   brew install pkgconf
+   export PATH="/Applications/CMake.app/Contents/bin:$PATH"
    ```
 3. Put this folder at a path without spaces, open Terminal in it and run the script for your Mac.
    The first build compiles everything from source and takes a while.
