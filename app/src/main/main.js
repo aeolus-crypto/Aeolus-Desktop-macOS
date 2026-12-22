@@ -310,7 +310,7 @@ ipcMain.handle('shell', async (e, cmd, arg) => {
     case 'copySensitive': return copySensitive(arg);
     case 'clipClear': clearSensitiveClipboard(); return true;
     case 'clearSeedClipboard': {
-      try { if (privacy.looksLikeSeed(clipboard.readText())) clipboard.clear(); } catch (_) {}
+      await clearClipboardIf(privacy.looksLikeSeed);
       return true;
     }
     case 'clipWatch': clipWatch(!!arg); return true;
@@ -382,27 +382,34 @@ function copySensitive(arg) {
   const t = String((arg && typeof arg === 'object' ? arg.text : arg) || '');
   if (!t || t.length > 4096) return false;
   const ms = arg && arg.kind === 'seed' ? 30_000 : 60_000;
-  clipboard.writeText(t);
+  clipboard.writeText(t).catch((e) => log('copy failed: ' + e.message));
   clearTimeout(sensitiveClips.get(t));
   sensitiveClips.set(t, setTimeout(() => clearSensitiveClipboard(t), ms));
   return true;
 }
-function clearSensitiveClipboard(only) {
+async function clearSensitiveClipboard(only) {
+  const texts = new Set();
   for (const [t, timer] of sensitiveClips) {
     if (only !== undefined && t !== only) continue;
     clearTimeout(timer);
     sensitiveClips.delete(t);
-    try { if (clipboard.readText() === t) clipboard.clear(); } catch (_) {}
+    texts.add(t);
   }
+  if (texts.size) await clearClipboardIf((t) => texts.has(t));
+}
+async function clearClipboardIf(match) {
+  try { if (match(await clipboard.readText())) clipboard.clear(); } catch (_) {}
 }
 
-let clipHist = [], clipTimer = null, clipStop = null;
+let clipHist = [], clipTimer = null, clipStop = null, clipGen = 0;
 function clipWatch(on) {
-  clearInterval(clipTimer); clearTimeout(clipStop); clipTimer = null; clipHist = [];
+  clearInterval(clipTimer); clearTimeout(clipStop); clipTimer = null; clipHist = []; clipGen++;
   if (!on) return;
-  const poll = () => {
+  const gen = clipGen;
+  const poll = async () => {
     let t = '';
-    try { t = clipboard.readText(); } catch (_) {}
+    try { t = await clipboard.readText(); } catch (_) {}
+    if (gen !== clipGen) return;   // the watch was stopped while this read was pending
     const last = clipHist[clipHist.length - 1];
     t = privacy.isAddress(t.trim()) ? t.trim() : '';   // keep addresses only, never passwords or other text
     if (!last || last.text !== t) { clipHist.push({ text: t, t: Date.now() }); if (clipHist.length > 6) clipHist.shift(); }
@@ -566,11 +573,12 @@ app.on('before-quit', (e) => {
   if (shuttingDown || !ctx) return;
   e.preventDefault();
   shuttingDown = true;
-  clipWatch(false); clearSensitiveClipboard();
+  clipWatch(false);
+  const clipCleared = clearSensitiveClipboard();
   ctx.bg.stop();
   ctx.autoLock.stop();
   if (tray) { tray.destroy(); tray = null; }
   ctx.alerts.flush();
-  ctx.wallet.shutdown().finally(() => { ctx.engine.stop(); ctx.tor.stop(); app.quit(); });
+  Promise.allSettled([clipCleared, ctx.wallet.shutdown()]).then(() => { ctx.engine.stop(); ctx.tor.stop(); app.quit(); });
 });
 app.on('window-all-closed', () => { if (quitting || !prefs().runInBackground) app.quit(); });

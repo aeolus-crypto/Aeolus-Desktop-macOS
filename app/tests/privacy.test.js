@@ -84,12 +84,12 @@ test('main process and page are wired to the privacy helpers', () => {
   assert.match(main, /privacy\.redact\(s\)/, 'main log() redacts');
   assert.match(main, /const text = privacy\.redact\(/, 'emailed log redacted');
   assert.match(main, /t\.length > 4096\) return false;/, 'copySensitive caps at 4 KB');
-  assert.match(main, /if \(clipboard\.readText\(\) === t\) clipboard\.clear\(\);/, 'clears the clipboard while it still holds the copy');
+  assert.match(main, /if \(match\(await clipboard\.readText\(\)\)\) clipboard\.clear\(\);/, 'clears the clipboard while it still holds the copy');
   assert.match(main, /clearSensitiveClipboard\(\);\n/, 'clipboard cleared on quit');
   assert.match(main, /t = privacy\.isAddress\(t\.trim\(\)\) \? t\.trim\(\) : '';/, 'clipboard watch keeps addresses only');
   assert.match(main, /async function lockNow\(why\) \{\n  if \(!ctx\) return;\n  clipWatch\(false\); clearSensitiveClipboard\(\);/, 'main-side lock clears the clipboard');
   assert.match(main, /clipWatch\(false\); clearSensitiveClipboard\(\);[^\n]*\n    if \(prefs\(\)\.lockOnHide\)/, 'hide-to-tray clears the clipboard');
-  assert.match(main, /shuttingDown = true;\n  clipWatch\(false\); clearSensitiveClipboard\(\);/, 'quit clears the clipboard');
+  assert.match(main, /const clipCleared = clearSensitiveClipboard\(\);[\s\S]*allSettled\(\[clipCleared,/, 'quit clears the clipboard');
   const pre = fs.readFileSync(path.join(root, 'src/preload/preload.js'), 'utf8');
   for (const m of ['clipWatch', 'clipCheck', 'clipClear', 'clearSeedClipboard', 'captureCheck', "'win-focus'"]) assert.ok(pre.includes(m), m);
   const www = fs.readFileSync(path.join(root, 'scripts/prepare_www.js'), 'utf8');
@@ -98,4 +98,30 @@ test('main process and page are wired to the privacy helpers', () => {
   assert.ok(!/\|amt='\+\(t\.amount/.test(page), 'debug log lists no amounts');
   assert.match(page, /return _pvRedact\(info\);/);
   assert.ok(fs.existsSync(path.join(root, 'www/desktop/privacy-ui.js')));
+});
+
+test('a copied seed is cleared after 30 seconds, and only while it is still on the clipboard', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src/main/main.js'), 'utf8');
+  const code = main.slice(main.indexOf('const sensitiveClips'), main.indexOf('let clipHist'));
+  const buffer = () => ({
+    text: '',
+    async readText() { return this.text; },
+    async writeText(s) { this.text = s; },
+    clear() { this.text = ''; },
+  });
+  const clipboard = buffer();
+  const copySensitive = new Function('clipboard', 'log', code + 'return copySensitive;')(clipboard, () => {});
+  const settle = () => new Promise(setImmediate);
+
+  copySensitive({ text: 'seed words', kind: 'seed' });
+  t.mock.timers.tick(29_999); await settle();
+  assert.strictEqual(clipboard.text, 'seed words');
+  t.mock.timers.tick(1); await settle();
+  assert.strictEqual(clipboard.text, '');
+
+  copySensitive({ text: 'seed words', kind: 'seed' });
+  clipboard.text = 'something else';
+  t.mock.timers.tick(30_000); await settle();
+  assert.strictEqual(clipboard.text, 'something else');
 });
