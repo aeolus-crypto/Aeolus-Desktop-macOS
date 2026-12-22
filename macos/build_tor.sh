@@ -68,7 +68,7 @@ build() {  # <arm64|x86_64>
   # A newer SDK also declares functions that the oldest supported macOS lacks. Configure would pick
   # them and tor would crash there, so any such call stops the build.
   export CFLAGS="-O2 -fPIC -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Werror=unguarded-availability-new"
-  export ac_cv_func_pipe2=no
+  export ac_cv_func_pipe2=no ac_cv_func_accept4=no
   # An explicit --build that differs from --host keeps configure from running test programs, so both
   # architectures build the same way on either kind of Mac.
   local BUILD; BUILD="$(uname -m | sed 's/arm64/aarch64/')-pc-linux-gnu"

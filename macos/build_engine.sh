@@ -80,8 +80,9 @@ if [ ! -f "$STAMP" ]; then
   (
     export CC="$CLANG $TARGET_FLAGS" CXX="$CLANGXX $TARGET_FLAGS"
     export CFLAGS="$HARD $MAP" CXXFLAGS="$HARD $MAP" LDFLAGS="$TARGET_FLAGS"
+    # Configure adds -arch itself and rejects the two-word flags; SDKROOT and MACOSX_DEPLOYMENT_TARGET give the rest.
     D=$(unpack "$OPENSSL_FILE"); (cd "$D" && CC="$CLANG" ./Configure "$OSSL_TARGET" no-shared no-dso no-engine no-tests \
-        no-docs no-ssl3 no-weak-ssl-ciphers --prefix="$P" --libdir=lib --openssldir=/etc/ssl $TARGET_FLAGS $CFLAGS >/dev/null &&
+        no-docs no-ssl3 no-weak-ssl-ciphers --prefix="$P" --libdir=lib --openssldir=/etc/ssl $CFLAGS >/dev/null &&
       make -j"$NP" build_libs >/dev/null && make install_dev >/dev/null)
     D=$(unpack "$SODIUM_FILE"); (cd "$D" && ./configure -q --host="$HOST" --prefix="$P" --disable-shared --enable-static \
         --with-pic && make -j"$NP" >/dev/null && make install >/dev/null)
