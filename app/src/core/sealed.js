@@ -10,14 +10,19 @@ const MAGIC = Buffer.from('AEO1');
 
 function writeAtomic(file, data) {
   const tmp = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
-  const fd = fs.openSync(tmp, 'w', 0o600);
   try {
-    fs.writeSync(fd, data);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try {
+      fs.writeFileSync(fd, data);   // writeSync can stop short on a full disk without an error
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch (_) {}
+    throw e;
   }
-  fs.renameSync(tmp, file);
 }
 
 class Sealer {
@@ -98,17 +103,15 @@ class SealedStore {
   has(k) { return Object.prototype.hasOwnProperty.call(this._load(), k); }
   keys() { return Object.keys(this._load()); }
 
-  set(k, v) {
-    const d = this._load();
-    d[k] = v;
-    this._flush();
-    return true;
-  }
+  set(k, v) { return this.update({ [k]: v }); }
+  remove(k) { return this.update({ [k]: undefined }); }
 
-  remove(k) {
-    const d = this._load();
-    delete d[k];
-    this._flush();
+  /** Sets or removes (undefined) several keys in one write, so a crash never leaves half of them. */
+  update(changes) {
+    const old = this._load();
+    this._data = Object.assign({}, old, changes);
+    for (const k of Object.keys(changes)) if (changes[k] === undefined) delete this._data[k];
+    try { this._flush(); } catch (e) { this._data = old; throw e; }
     return true;
   }
 

@@ -215,8 +215,12 @@ class Gateway {
       });
       server.maxConnections = 32;
       await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
-      ent = { server, port: server.address().port, conns };
-      this.servers.set(key, ent);
+      ent = this.servers.get(key);
+      if (ent) server.close();   // another call opened this one first
+      else {
+        ent = { server, port: server.address().port, conns };
+        this.servers.set(key, ent);
+      }
     }
     return 'http://127.0.0.1:' + ent.port;
   }

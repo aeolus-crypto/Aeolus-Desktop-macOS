@@ -36,9 +36,11 @@ let win = null;
 let ctx = null;
 let tray = null;
 let quitting = false;
+let started = false;
 let pageLocked = true;
 let unlockedOnce = false;
 let hideHintShown = false;
+let reloadedAt = 0;
 const logLines = [];
 function log(s) {
   logLines.push(new Date().toISOString() + ' ' + privacy.redact(s));
@@ -78,6 +80,7 @@ function setUp() {
     emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('zw-event', e); },
     log,
   });
+  try { wallet.restoreHeld(secure); } catch (e) { log('restore after a PIN change: ' + e.message); }
   ctx = { sget, platform, sealer, secure, settings, auth, tor, gateway, engine, wallet, torMode };
   if (keyringOk && torMode() === 'all') tor.start();
   platform.biometric.refresh().then(pushBio);
@@ -163,7 +166,9 @@ function trayStatus() {
     return (locked ? 'Locked · ' : '') + 'Syncing ' + pct + '%';
   }
   if (locked && !prefs().bgSync) return 'Locked · not syncing';
-  return (locked ? 'Locked · ' : '') + 'Synced' + (s && s.height ? ' · block ' + s.height.toLocaleString('en-US') : '');
+  if (s && s.state === 'error') return (locked ? 'Locked · ' : '') + 'Not connected';
+  if (!s || !s.height) return (locked ? 'Locked · ' : '') + 'Connecting…';
+  return (locked ? 'Locked · ' : '') + 'Synced · block ' + s.height.toLocaleString('en-US');
 }
 
 let trayTimer = null;
@@ -217,7 +222,11 @@ const ZW_METHODS = {
   getBalances: (w) => w.getBalances(),
   validateAddress: (w, a) => w.validateAddress(a),
   getReserveInfo: (w) => w.getReserveInfo(),
-  enrollSendPin: (w, a) => w.enrollSendPin(a),
+  enrollSendPin: (w, a) => {
+    // The page saves the wallet right after this; Chromium would keep that in memory for seconds.
+    setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); }, 300);
+    return w.enrollSendPin(a);
+  },
   authorizeSend: (w, a) => w.authorizeSend(a),
   prepareTxs: (w, a) => w.prepareTxs(a),
   relayPrepared: async (w, a) => {
@@ -229,6 +238,7 @@ const ZW_METHODS = {
   rescanWallet: (w, a) => ctx.alerts.during(() => w.rescanWallet(a)),
   closeWallet: (w) => w.closeWallet(),
   wipe: (w) => wipeAll(),
+  holdSecrets: async (w, a) => w.holdSecrets(ctx.secure, ['pin8', 'pass'].includes(a.pinMode) ? a.pinMode : 'pin'),
   unlock: async (w, a) => {
     const r = await w.unlock(a);
     if (r && r.reason === 'wiped') pushBio();
@@ -298,8 +308,9 @@ ipcMain.handle('shell', async (e, cmd, arg) => {
         return 'pin_required';
       }
       win.webContents.send('bio-prompt', { open: true, send });
-      let r = await ctx.platform.biometric.verify(send ? 'Confirm send' : 'Unlock Aeolus Wallet', win.getNativeWindowHandle());
-      win.webContents.send('bio-prompt', { open: false });
+      let r;
+      try { r = await ctx.platform.biometric.verify(send ? 'Confirm send' : 'Unlock Aeolus Wallet', win.getNativeWindowHandle()); }
+      finally { win.webContents.send('bio-prompt', { open: false }); }
       if (r === 'ok' && send) ctx.auth.armBioGrant();
       if (r === 'ok' && !send && !ctx.wallet.bioUnlock()) r = 'pin_required';
       const reason = r === 'cancelled' ? (send ? 'cancel' : null) : r === 'invalidated' ? 'invalidated' : r === 'pin_required' ? 'pin_required' : null;
@@ -316,7 +327,7 @@ ipcMain.handle('shell', async (e, cmd, arg) => {
     case 'clipWatch': clipWatch(!!arg); return true;
     case 'clipCheck': return { swapped: privacy.clipSwapped(clipHist, String(arg || '')) };
     case 'captureCheck': return { apps: await captureApps() };
-    case 'clearWalletCache': await wipeAll(); return true;
+    case 'clearWalletCache': await ctx.wallet.clearCache(); return true;
     case 'emailDebugLog': {
       const text = privacy.redact(String(arg || '').slice(-200_000));   // no addresses, txids, amounts or keys in mail
       shell.openExternal('mailto:aeoluswallet@protonmail.com?subject=' + encodeURIComponent('Aeolus Wallet debug log') +
@@ -382,7 +393,8 @@ function copySensitive(arg) {
   const t = String((arg && typeof arg === 'object' ? arg.text : arg) || '');
   if (!t || t.length > 4096) return false;
   const ms = arg && arg.kind === 'seed' ? 30_000 : 60_000;
-  clipboard.writeText(t).catch((e) => log('copy failed: ' + e.message));
+  // Electron 43 returns nothing here, 45 a promise.
+  Promise.resolve(clipboard.writeText(t)).catch((e) => log('copy failed: ' + e.message));
   clearTimeout(sensitiveClips.get(t));
   sensitiveClips.set(t, setTimeout(() => clearSensitiveClipboard(t), ms));
   return true;
@@ -430,11 +442,12 @@ function captureApps() {
 }
 
 async function wipeAll() {
-  await ctx.wallet.wipe();
-  ctx.alerts.clear();
   ctx.secure.clear();
+  const closed = ctx.wallet.wipe();
+  ctx.alerts.clear();
   ctx.settings.set('bio_enabled', false);
   pushBio();
+  await closed;
   return { ok: true };
 }
 
@@ -456,11 +469,12 @@ function createWindow() {
     return file ? net.fetch(file) : new Response('not found', { status: 404 });
   });
   // Camera only (QR scanner); no microphone, no geolocation, no notifications from the page.
+  const clip = (perm, url) => (perm === 'clipboard-sanitized-write' || perm === 'clipboard-read') && /^app:\/\/aeolus(\/|$)/.test(url || '');
   ses.setPermissionRequestHandler((wc, perm, cb, details) => {
-    const ok = perm === 'media' && details && (details.mediaTypes || []).every((t) => t === 'video') && /^app:\/\/aeolus\//.test(details.requestingUrl || '');
+    const ok = clip(perm, details && details.requestingUrl) || perm === 'media' && details && (details.mediaTypes || []).every((t) => t === 'video') && /^app:\/\/aeolus\//.test(details.requestingUrl || '');
     cb(ok);
   });
-  ses.setPermissionCheckHandler((wc, perm, origin) => perm === 'media' && /^app:\/\/aeolus\//.test(origin || ''));
+  ses.setPermissionCheckHandler((wc, perm, origin) => clip(perm, origin) || perm === 'media' && /^app:\/\/aeolus\//.test(origin || ''));
   ses.setDevicePermissionHandler(() => false);
   if (typeof ses.setDisplayMediaRequestHandler === 'function') ses.setDisplayMediaRequestHandler((_req, cb) => cb({}));
   ses.on('will-download', (e, item) => { e.preventDefault(); try { item.cancel(); } catch (_) {} });
@@ -503,6 +517,13 @@ function createWindow() {
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   if (app.isPackaged) win.webContents.on('devtools-opened', () => win.webContents.closeDevTools());
   win.once('ready-to-show', () => win.show());
+  win.webContents.on('render-process-gone', async (_e, d) => {
+    log('page stopped: ' + d.reason);
+    if (quitting || d.reason === 'clean-exit' || Date.now() - reloadedAt < 10_000) return;
+    reloadedAt = Date.now();
+    await lockNow('page stopped');
+    if (win && !quitting) win.reload();
+  });
   win.webContents.on('before-input-event', (e, input) => {
     if (ctx) ctx.autoLock.activity();
     if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) win.setFullScreen(false);
@@ -557,6 +578,7 @@ app.whenReady().then(async () => {
   setUp();
   await applyProxy();
   createWindow();
+  started = true;
   createTray();
   powerMonitor.on('suspend', () => ctx.autoLock.request('suspend'));
   powerMonitor.on('lock-screen', () => ctx.autoLock.request('screen locked'));
@@ -564,8 +586,8 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => ctx.bg.kick(5_000));
 });
 
-app.on('second-instance', () => { if (ctx) showWindow(); });
-app.on('activate', () => { if (ctx) showWindow(); });
+app.on('second-instance', () => { if (started && !quitting) showWindow(); });
+app.on('activate', () => { if (started && !quitting) showWindow(); });
 
 let shuttingDown = false;
 app.on('before-quit', (e) => {

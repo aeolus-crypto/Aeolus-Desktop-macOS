@@ -100,3 +100,11 @@ test('gateway.post gives up on a dripping node at its deadline', async () => {
   assert.ok(Date.now() - t0 < 2500);
   g.reset(); node.close();
 });
+
+test('two calls at once share one local port, so reset() closes it', async () => {
+  const { Gateway } = require('../src/core/gateway');
+  const g = new Gateway({ tor: {}, pins: { get: () => null }, getTorMode: () => 'off' });
+  const [a, b] = await Promise.all([g.localBase('https://node.lateo.dev:443'), g.localBase('https://node.lateo.dev:443')]);
+  assert.strictEqual(a, b);
+  g.reset();
+});

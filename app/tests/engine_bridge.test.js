@@ -116,6 +116,16 @@ test('engine.js: keys-thread calls time out; stop() kills an engine that ignores
   assert.ok(x.signal === 'SIGKILL' || x.code === 0, JSON.stringify(x));
 });
 
+test('engine.js: an engine that could not start once starts on the next call', async () => {
+  const f = fakeEngine(`out(JSON.stringify({ id: req.id, ok: true, r: {} }) + '\\n');`);
+  fs.renameSync(f, f + '.held');
+  const e = new Engine(f);
+  await assert.rejects(within(e.call('info'), 5000, 'blocked'), /failed to start/);
+  fs.renameSync(f + '.held', f);
+  assert.deepStrictEqual(await within(e.call('info'), 5000, 'retry'), {});
+  e.stop();
+});
+
 const ROOT = path.join(__dirname, '..', '..');
 let STUB = null;
 let skipWhy = false;

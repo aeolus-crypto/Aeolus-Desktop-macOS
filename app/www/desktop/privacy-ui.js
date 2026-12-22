@@ -42,6 +42,7 @@
   wrap('lockWallet', function (orig, a) {
     call(function () { D.clipClear && D.clipClear(); });
     call(function () { D.clipWatch && D.clipWatch(false); });
+    call(function () { closeSheet('sh-send'); });
     return orig.apply(this, a);
   });
 
@@ -65,6 +66,7 @@
   wrap('goCreate', function (orig, a) { newSeed = true; verified = false; return orig.apply(this, a); });
   wrap('doImportSeed', async function (orig, a) {
     newSeed = false;
+    var old = $('seed-display'); if (old) old.textContent = '';
     var r = await orig.apply(this, a);
     call(function () { D.clearSeedClipboard && D.clearSeedClipboard(); });
     var st = $('imp-seed-status');
@@ -161,6 +163,9 @@
   wrap('goSetupPin', function (orig, a) {
     var self = this;
     var pg = $('page-create');
+    var bk = document.querySelector('#page-setup-pin .ds-back'), kk = document.querySelector('#page-setup-pin .ds-k');
+    if (bk) bk.setAttribute('data-act', newSeed ? "goPage('page-create')" : "goPage('page-import-seed')");
+    if (kk) kk.textContent = newSeed ? 'New wallet' : 'Import wallet';
     if (newSeed && !verified && pg && !pg.classList.contains('hidden')) return quiz(function () { orig.apply(self, a); });
     return orig.apply(this, a);
   });
@@ -212,24 +217,25 @@
       sendStatus('\u26a0 This address starts or ends like ' + ((who && who.name) || 'a saved address') + ' (' + look.slice(0, 12) + '\u2026' + look.slice(-6) + ') but is different. Lookalike addresses are a common theft trick. Check every character. Press Send again only if you are sure.');
       return;
     }
-    var self = this;
-    var r = orig.apply(self, a);
-    setTimeout(function () {
-      var m = $('send-confirm-modal'), box = $('sc-addr');
-      if (!m || m.style.display === 'none' || !box || box.textContent.trim() !== addr) return;
-      box.textContent = '';
-      var g = P.addrGroups(addr), head = addr.slice(0, 6 + 6), tail = addr.slice(-6);
-      var bold = document.createElement('b'); bold.style.color = 'var(--light,#fff)'; bold.textContent = head;
-      var mid = document.createElement('span'); mid.style.opacity = '.7'; mid.textContent = ' ' + P.addrGroups(addr.slice(12, -6)).join(' ') + ' ';
-      var bt = document.createElement('b'); bt.style.color = 'var(--light,#fff)'; bt.textContent = tail;
-      box.appendChild(bold); box.appendChild(mid); box.appendChild(bt);
-      if (g.length && addrSrc === 'paste') {
-        var s = $('sc-sub'); if (s) s.textContent = 'You pasted this address. Compare the first and last characters with where you copied it from: malware can swap addresses on the clipboard.';
-      }
-      if (known.some(function (k) { return k.address === addr && k.name === 'your address'; })) {
-        var s2 = $('sc-sub'); if (s2) s2.textContent = 'This is one of your own addresses: the funds stay in this wallet.';
-      }
-    }, 0);
+    return orig.apply(this, a);
+  });
+  wrap('_scBioShow', function (orig, a) {
+    var r = orig.apply(this, a);
+    var box = $('sc-addr'), addr = _sendPending && _sendPending.addr;
+    if (!addr || !box) return r;
+    var known = knownAddrs();
+    box.textContent = '';
+    var g = P.addrGroups(addr), head = addr.slice(0, 6 + 6), tail = addr.slice(-6);
+    var bold = document.createElement('b'); bold.style.color = 'var(--light,#fff)'; bold.textContent = head;
+    var mid = document.createElement('span'); mid.style.opacity = '.7'; mid.textContent = ' ' + P.addrGroups(addr.slice(12, -6)).join(' ') + ' ';
+    var bt = document.createElement('b'); bt.style.color = 'var(--light,#fff)'; bt.textContent = tail;
+    box.appendChild(bold); box.appendChild(mid); box.appendChild(bt);
+    if (g.length && addrSrc === 'paste') {
+      var s = $('sc-sub'); if (s) s.textContent = 'You pasted this address. Compare the first and last characters with where you copied it from: malware can swap addresses on the clipboard.';
+    }
+    if (known.some(function (k) { return k.address === addr && k.name === 'your address'; })) {
+      var s2 = $('sc-sub'); if (s2) s2.textContent = 'This is one of your own addresses: the funds stay in this wallet.';
+    }
     return r;
   });
 

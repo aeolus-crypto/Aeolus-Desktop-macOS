@@ -80,11 +80,15 @@ class NativeAuth {
     }
     const pepper = crypto.randomBytes(32).toString('base64'), salt = crypto.randomBytes(16);
     const tok = NativeAuth.token(secret, pepper, salt, N);
-    this.s.set('pepper', pepper);
-    this.s.set('salt', salt.toString('base64'));
-    this.s.set('verifier', 's1$' + N + '$' + tok.toString('base64'));
-    this._clearFails();
+    this.s.update({ pepper, salt: salt.toString('base64'), verifier: 's1$' + N + '$' + tok.toString('base64'), fails: 0, lock_until: 0 });
     return { ok: true };
+  }
+
+  /** Takes over a secret that has just opened the wallet key, after a PIN change that was cut short. */
+  adopt(secret) {
+    if (!this.enrolled || this.verify(secret)) return;
+    this.s.remove('verifier');
+    this.enroll(secret, secret);
   }
 
   authorize(secret) {

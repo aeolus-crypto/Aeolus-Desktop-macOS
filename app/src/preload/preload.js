@@ -7,7 +7,7 @@ const METHODS = [
   'warmUp', 'open', 'setDaemon', 'setListener', 'sync', 'stopSyncing', 'createKeys', 'restoreKeys',
   'createSubaddress', 'getPrices', 'getTxHistory', 'getBalances', 'validateAddress', 'getReserveInfo',
   'enrollSendPin', 'authorizeSend', 'prepareTxs', 'relayPrepared', 'discardPrepared', 'rescanWallet',
-  'closeWallet', 'wipe', 'httpPost', 'torStart', 'torStatus',
+  'closeWallet', 'wipe', 'holdSecrets', 'httpPost', 'torStart', 'torStatus',
   'startBackgroundSync', 'stopBackgroundSync', 'setPaymentAlerts', 'getBgLog',
   'unlock', 'lock', 'isUnlocked',
 ];
@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('Android', {
   showBiometricPrompt: (p) => { sh('showBiometricPrompt', p === 'send' ? 'send' : 'unlock'); },
   sendBioSupported: () => !!bio.available,
   copySensitive: (t, kind) => { if (!t) return false; sh('copySensitive', { text: String(t), kind: kind === 'seed' ? 'seed' : 'addr' }); return true; },
-  clearWalletCache: () => { sh('clearWalletCache'); },
+  clearWalletCache: () => sh('clearWalletCache'),
   emailDebugLog: (t) => { sh('emailDebugLog', String(t || '')); return true; },
   updateBalances: () => {}, updateSyncStatus: () => {}, updateTransactions: () => {},
 });

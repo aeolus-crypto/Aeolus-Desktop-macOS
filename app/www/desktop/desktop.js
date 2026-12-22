@@ -71,6 +71,7 @@
     s.querySelectorAll('.it').forEach(function (b) {
       b.addEventListener('click', function () {
         var t = TABS.filter(function (x) { return x.id === b.getAttribute('data-tab'); })[0];
+        document.querySelectorAll('.so.open').forEach(function (x) { closeSheet(x.id); });
         try { t.go(); } catch (e) { console.warn(e); }
       });
     });
@@ -83,13 +84,15 @@
     return '';
   }
 
+  var _lastPage = null;
   function syncChrome() {
-    var p = visiblePage();
+    var p = visiblePage(), moved = p !== _lastPage;
+    _lastPage = p;
     var tab = APP_PAGES[p];
     var unlocked = !!tab && !(typeof _locked !== 'undefined' && _locked);
     document.body.classList.toggle('dsk-nav', unlocked);
     document.querySelectorAll('#dsk-side .it').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
-    passUi();
+    passUi(moved);
     reportLock();
   }
 
@@ -341,10 +344,18 @@
     if (!passValid(v)) return true;
     var l = v.toLowerCase();
     if (/^(.{1,3})\1+$/.test(l)) return true;
-    return /^(password|qwerty|qwertz|azerty|letmein|aeolus|zephyr|abcdef|abc123)/.test(l) && l.length < 10;
+    // Same rule as core/pinrule.js, or the main process refuses what this page accepted.
+    return ['password', 'passwort', 'qwerty', 'qwertz', 'azerty', 'letmein', 'aeolus', 'zephyr', 'abcdef', 'abc123'].some(function (w) { return l.indexOf(w) === 0 && l.length < w.length + 3; });
   }
   function patchPinFlows() {
     var o = { pinMode: _pinMode, modeLen: _modeLen, weak: isWeakPin, setSetup: setSetupMode, cpMode: cpMode, finish: finishPinSetup, cpApply: cpApply, cpOpen: cpOpen };
+    var st = setText;
+    setText = function (id, v) {
+      var pass = /^(pintitle|pinsub)$/.test(id) ? _setupMode === PASS
+        : id === 'chg-label' ? (_cpPhase === 0 ? _pinMode() : _cpNewMode) === PASS
+        : /^(pinlabel|seed-pin-label)$/.test(id) && _pinMode() === PASS;
+      return st(id, pass ? String(v).replace(/^PIN/, 'Passphrase').replace(/PIN/g, id === 'pintitle' ? 'Passphrase' : 'passphrase') : v);
+    };
     _pinMode = function () { return localStorage.getItem('zw_pin_mode') === PASS ? PASS : o.pinMode(); };
     _pinLen = function () { var m = _pinMode(); return m === PASS ? passLen : (m === 'pin8' ? 8 : 6); };
     _modeLen = function (m) { return m === PASS ? passLen : o.modeLen(m); };
@@ -375,7 +386,7 @@
     };
     cpOpen = function () {
       o.cpOpen();
-      if (_pinMode() === PASS) { _cpNewMode = PASS; setText('chg-label', 'Enter your current passphrase'); }
+      if (_pinMode() === PASS) _cpNewMode = PASS;
       passUi(true);
     };
     cpApply = async function (oldPin, newPin) {
@@ -386,8 +397,15 @@
         try { cpUpdSub(); } catch (e) {}
       }
     };
+    var bioShow = _scBioShow;
+    _scBioShow = function () {
+      // Enter after the PIN must not press the Send button again.
+      if (document.activeElement) document.activeElement.blur();
+      passUi(true);
+      return bioShow.apply(this, arguments);
+    };
     var cpSub = cpUpdSub;
-    cpUpdSub = function () { if (_pinMode() === PASS) { var e = $('cp-sub'); if (e) e.textContent = 'Passphrase \u00b7 tap to change'; } else cpSub(); };
+    cpUpdSub = function () { if (_pinMode() === PASS) { var e = $('cp-sub'); if (e) e.textContent = 'Passphrase \u00b7 click to change'; } else cpSub(); };
 
     var alt = function (rowId, toPass, toPin) {
       var r = $(rowId); if (!r || $(rowId + '-alt')) return;
@@ -531,9 +549,9 @@
     try {
       if (typeof _bgSyncEnabled !== 'undefined' && _bgSyncEnabled !== !!p.bgSync) {
         _bgSyncEnabled = !!p.bgSync; localStorage.setItem('zw_bg_sync2', p.bgSync ? '1' : '0');
-        if (_bgSyncEnabled) bgHistoryFromWallet();
         updateBgSyncUI();
       }
+      if (typeof _bgSyncEnabled !== 'undefined' && _bgSyncEnabled) bgHistoryFromWallet();
       if (typeof _payAlertsOn !== 'undefined' && _payAlertsOn !== !!p.paymentAlerts) {
         _payAlertsOn = !!p.paymentAlerts; localStorage.setItem('zw_pay_alerts', p.paymentAlerts ? '1' : '0'); updateBgSyncUI();
       }
@@ -563,7 +581,7 @@
     D.lockState(l).catch(function () { _lastLockReport = null; });
   }
   function lockWiring() {
-    D.on && D.on('lock-now', function () { try { if (!pageLocked()) lockWallet(); } catch (e) {} reportLock(); });
+    D.on && D.on('lock-now', function () { window._lockSeq = (window._lockSeq | 0) + 1; try { if (!pageLocked()) lockWallet(); } catch (e) {} reportLock(); });
     // Mouse use counts as activity for the idle auto-lock (the main process sees the keyboard itself).
     ['mousedown', 'mousemove', 'wheel', 'touchstart'].forEach(function (ev) {
       document.addEventListener(ev, function () {
@@ -640,10 +658,10 @@
       if (!st) { var hr = $('dsk-s-h'); if (hr && hr.parentNode) { st = el('div', { class: 'r', id: 'dsk-s-strow' }, '<span>Status</span><span class="v" id="dsk-s-st">—</span>'); hr.parentNode.parentNode.appendChild(st); st = $('dsk-s-st'); } }
       if (st) {
         var live = window._dskChainAt && Date.now() - window._dskChainAt < 60000;
-        var cls = dot ? dot.className : '', sy = /nsync/.test(cls), er = !live && (/nerr|noff/.test(cls) || /not connected|offline|error/i.test(txt));
-        if (live && !/nok/.test(cls)) sy = /\d{1,3}\s*%/.test(txt);
+        var cls = dot ? dot.className : '', sy = /nsync/.test(cls), er = /nerr|noff/.test(cls) || (!live && /not connected|offline|error/i.test(txt));
+        if (live && !/nok|nerr|noff/.test(cls)) sy = !!window._dskSyncing;
         var pc = (txt.match(/(\d{1,3})\s*%/) || [])[1];
-        st.textContent = er ? 'Not connected' : sy ? ('Syncing' + (pc ? ' ' + pc + '%' : '…')) : 'Connected · synced';
+        st.textContent = er ? (live ? 'Sync error' : 'Not connected') : sy ? ('Syncing' + (pc ? ' ' + pc + '%' : '…')) : 'Connected · synced';
         st.className = 'v ' + (er ? 'bad' : sy ? 'warn' : 'good');
         var sd = $('dsk-s-dot'); if (sd) { sd.classList.remove('good', 'warn', 'bad'); sd.classList.add(er ? 'bad' : sy ? 'warn' : 'good'); }
       }
@@ -757,6 +775,12 @@
     var bar = box.firstElementChild; if (bar) bar.style.display = 'none';
     var head = el('div', { class: 'm-pinhead' }, minTop('New wallet', 'Step 2 of 2', "goPage('page-create')"));
     pg.insertBefore(head, box);
+    var go = goSetupPin;
+    goSetupPin = function () {
+      var imp = visiblePage() === 'page-import-seed';
+      head.innerHTML = minTop(imp ? 'Import wallet' : 'New wallet', 'Step 2 of 2', "goPage('" + (imp ? 'page-import-seed' : 'page-create') + "')");
+      return go.apply(this, arguments);
+    };
     var t = $('pintitle'); if (t) t.classList.add('m-h');
     var hint = el('div', { class: 'm-typehint' }, 'Type it on your keyboard.');
     var dots = $('spindots'); if (dots) dots.parentNode.insertBefore(hint, dots.nextSibling);
@@ -766,7 +790,13 @@
     pg.classList.add('dsk-mpage', 'm-pin', 'm-unlock');
     var brand = pg.querySelector('img[src="aeolus_logo.png"]');
     if (brand) { var p = brand.parentNode; var kids = p.children; if (kids[1]) { kids[1].textContent = 'Welcome back'; kids[1].className = 'm-h mid'; } if (kids[2]) { kids[2].textContent = 'Enter your PIN to unlock Aeolus Wallet.'; kids[2].className = 'm-sub'; } }
-    var b = $('bio-btn'); if (b) b.innerHTML = IC.fp + '<span>Unlock with fingerprint</span>';
+    var b = $('bio-btn'); if (b) b.innerHTML = IC.fp + '<span>' + 'Unlock with fingerprint' + '</span>';
+    // The subtitle already asks for the PIN, so the label only shows warnings: wrong PIN, attempts left, wait time.
+    var pl = $('pinlabel');
+    if (pl) {
+      var idle = function () { pl.classList.toggle('idle', /^Enter your \w+$/.test(pl.textContent)); };
+      idle(); new MutationObserver(idle).observe(pl, { childList: true, characterData: true, subtree: true });
+    }
     var pd = $('pindots'); if (pd && !$('m-unlock-hint')) pd.parentNode.insertBefore(el('div', { class: 'm-typehint', id: 'm-unlock-hint' }, 'Type your PIN on the keyboard'), pd.nextSibling);
   }
   function minImport() {
@@ -797,9 +827,10 @@
       x.addEventListener('input', function () {
         var parts = x.value.trim().split(/\s+/).filter(Boolean);
         if (parts.length > 1 || / $/.test(x.value)) {
-          for (var k = 0; k < parts.length && i + k < 25; k++) ins[i + k].value = parts[k];
+          var at = parts.length >= 25 ? 0 : i;
+          for (var k = 0; k < parts.length && at + k < 25; k++) ins[at + k].value = parts[k];
           if (parts.length <= 1) x.value = parts[0] || '';
-          var nx = ins[Math.min(24, i + Math.max(1, parts.length))]; if (nx) nx.focus();
+          var nx = ins[Math.min(24, at + Math.max(1, parts.length))]; if (nx) nx.focus();
         }
         sync();
       });
@@ -813,7 +844,7 @@
       var foot = el('div', { class: 'ds-foot m-impfoot' });
       var paste = el('button', { class: 'ds-link', type: 'button' }, IC.copy + 'Paste phrase');
       paste.addEventListener('click', async function () {
-        try { var t = await navigator.clipboard.readText(); var p = t.trim().split(/\s+/); ins.forEach(function (x, k) { x.value = p[k] || ''; }); sync(); } catch (e) { toast('Paste into the first box with Cmd+V'); }
+        try { var t = await navigator.clipboard.readText(); var p = t.trim().split(/\s+/); ins.forEach(function (x, k) { x.value = p[k] || ''; }); sync(); } catch (e) { ins[0].focus(); toast('Press Cmd+V to paste your phrase', 4000); }
       });
       var clear = el('button', { class: 'ds-link', type: 'button' }, 'Clear');
       clear.addEventListener('click', function () { ins.forEach(function (x) { x.value = ''; }); sync(); ins[0].focus(); });
@@ -831,6 +862,8 @@
   function minSidebar() {
     var s = document.querySelector('#dsk-side .brand .s'); if (s) s.textContent = VER;
     var lk = $('dsk-lock'); if (lk) lk.lastChild.textContent = 'Lock';
+    var stat = document.querySelector('#dsk-side .stat');
+    if (stat) { stat.title = 'Reconnect and sync'; stat.style.cursor = 'pointer'; stat.addEventListener('click', function () { refreshSync('button'); }); }
   }
   function minHome() {
     var hd = document.querySelector('#home-assets .home-h'); if (hd) hd.style.display = 'none';
@@ -951,6 +984,7 @@
       var s = $('mc-rrs'); s.className = 'rrt-s ' + cls;
       s.lastChild.textContent = rr < 4 ? 'ZSD minting paused · ZRS minting encouraged' : rr <= 8 ? 'Normal · all conversions open' : 'Strong · ZRS minting paused';
       if (!st.zsd && rr >= 4) s.lastChild.textContent = 'ZSD minting paused (moving average below 400%)';
+      if (!st.zrs && rr < 8) s.lastChild.textContent = 'ZRS minting paused (moving average above 800%)';
       var pr = ri.pr || {};
       var spot = a12(pr.spot), spotMa = a12(pr.moving_average);
       setH('mc-res', fmtA(a12(ri.zeph_reserve), 2) + ' <em>ZPH</em>');
@@ -976,6 +1010,7 @@
       if (err) { err.textContent = 'Could not reach the node: ' + (e && e.message || e); err.style.display = 'block'; }
       var d = $('mc-dot'); if (d) d.className = 'bad';
       set('mc-live', 'Offline');
+      var cl = document.querySelector('#mc-chart .m-cload'); if (cl) cl.textContent = 'Price history unavailable';
     } finally { _chainBusy = false; }
   }
   var _tip = 0;
@@ -987,12 +1022,13 @@
     if (c && !force && Date.now() - c.t < 600000) return paint(c.pts);
     if (c && force && Date.now() - c.t < 600000) return paint(c.pts);
     _histBusy = true;
+    var rg = _range;
     try {
-      var span = { '1d': 720, '1m': 21600, '1y': 262800 }[_range];
+      var span = { '1d': 720, '1m': 21600, '1y': 262800 }[rg];
       var hs = [];
       for (var i = 47; i >= 0; i--) hs.push(Math.max(1, _tip - Math.round(span * i / 47)));
       var pts = [];
-      if (_range === '1d') {
+      if (rg === '1d') {
         var r = await rpc('get_block_headers_range', { start_height: hs[0], end_height: _tip });
         (r.headers || []).forEach(function (h, k) { if (k % 12 === 0 && h.pricing_record) pts.push({ v: a12(h.pricing_record.spot), t: h.timestamp }); });
       } else {
@@ -1003,9 +1039,8 @@
           pts = pts.concat(part);
         }
       }
-      var rg = _range;
       pts = pts.filter(function (p) { return p && p.v > 0; });
-      _hist[rg] = { t: Date.now(), pts: pts };
+      if (pts.length >= 2) _hist[rg] = { t: Date.now(), pts: pts };
       if (rg === _range) paint(pts);
     } catch (e) {
       var ch = $('mc-chart'); if (ch) ch.innerHTML = '<div class="m-cload">Price history unavailable from this node</div>';

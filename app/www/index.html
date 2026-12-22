@@ -394,7 +394,7 @@ textarea{resize:none;line-height:1.65}
       <button class="pk" onclick="pp('7')">7</button><button class="pk" onclick="pp('8')">8</button><button class="pk" onclick="pp('9')">9</button>
       <button class="pk" style="visibility:hidden"></button><button class="pk" onclick="pp('0')">0</button><button class="pk pkd" onclick="ppd()">⌫</button>
     </div>
-    <button id="bio-btn" onclick="tryBiometric()" style="visibility:hidden;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px;font-family:var(--font)">Use Fingerprint</button>
+    <button id="bio-btn" onclick="_bioAttemptedThisLock=false;tryBiometric()" style="visibility:hidden;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px;font-family:var(--font)">Use Fingerprint</button>
   </div>
 </div>
 
@@ -427,7 +427,7 @@ textarea{resize:none;line-height:1.65}
     </div>
     <div style="margin:20px 24px 0" class="ca" id="tot-card">
       <div class="label" style="color:rgba(255,255,255,0.65);margin-bottom:8px;font-size:12px;text-align:center" id="tot-label">Total Balance</div>
-      <div style="font-size:clamp(34px,11vw,52px);font-weight:800;letter-spacing:-2px;line-height:1;text-align:center;cursor:pointer;user-select:none;white-space:nowrap" id="total-bal" onclick="if(!_totSwiped) toggleHideBal()" title="Tap to hide or show balances">$0.00</div>
+      <div style="font-size:clamp(34px,11vw,52px);font-weight:800;letter-spacing:-2px;line-height:1;text-align:center;cursor:pointer;user-select:none;white-space:nowrap" id="total-bal" onclick="if(!_totSwiped) toggleHideBal()" title="Click to hide or show balances">$0.00</div>
       <div style="display:none;font-size:12px;color:rgba(255,255,255,0.65);text-align:center;margin-top:8px;min-height:16px;line-height:1.5;white-space:pre-line" id="tot-sub"></div>
     </div>
     <div id="home-assets" style="padding:24px 24px 0">
@@ -474,7 +474,7 @@ textarea{resize:none;line-height:1.65}
     <div class="sw-field">
       <div class="sw-lbl" id="sw-amt-lbl">From Amount (Avail: 0.00)</div>
       <div style="position:relative">
-        <input id="sw-amt" type="number" inputmode="decimal" step="any" min="0" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Enter amount" oninput="swOnAmt(this)" style="padding-right:96px">
+        <input id="sw-amt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Enter amount" oninput="swOnAmt(this)" style="padding-right:96px">
         <button class="sw-max" onclick="swMax()">MAX</button>
       </div>
     </div>
@@ -487,7 +487,7 @@ textarea{resize:none;line-height:1.65}
 
     <div class="sw-field">
       <div class="sw-lbl">To Amount</div>
-      <input id="sw-to-amt" type="number" inputmode="decimal" step="any" min="0" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Enter amount" oninput="swOnToAmt(this)">
+      <input id="sw-to-amt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Enter amount" oninput="swOnToAmt(this)">
     </div>
 
     <div class="sw-field">
@@ -572,7 +572,7 @@ textarea{resize:none;line-height:1.65}
     </div>
     <div id="rescan-panel" style="display:none;background:var(--dim2);border:1px solid var(--border);border-radius:var(--rsm);padding:16px;margin-bottom:4px">
       <div class="label" style="margin-bottom:8px">Scan from block height</div>
-      <div style="font-size:12px;line-height:1.45;color:var(--yellow);margin-bottom:10px">⚠️ Funds you received <b>before</b> this block won't show after the rescan. Use your wallet's start block (filled in) or "From block 0". If sync is only stuck, tap the status dot on Home and use <b>Refresh</b> instead.</div>
+      <div style="font-size:12px;line-height:1.45;color:var(--yellow);margin-bottom:10px">⚠️ Funds you received <b>before</b> this block won't show after the rescan. Use your wallet's start block (filled in) or "From block 0". If sync is only stuck, click the sync status in the sidebar instead.</div>
       <input id="rescan-height" type="number" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 753400" style="margin-bottom:12px">
       <div style="display:flex;gap:8px">
         <button class="btn btn-p" style="flex:1;padding:12px" onclick="doRescanHeight()">Scan from height</button>
@@ -754,7 +754,7 @@ textarea{resize:none;line-height:1.65}
     <button class="shx" onclick="abClose()">✕</button>
     <div class="shdl"></div>
     <h2 id="ab-title" style="margin-bottom:6px">Address Book</h2>
-    <div id="ab-hint" style="font-size:12px;color:var(--muted);margin-bottom:14px">Tap a contact to use it.</div>
+    <div id="ab-hint" style="font-size:12px;color:var(--muted);margin-bottom:14px">Click a contact to use it.</div>
     <div id="ab-list"></div>
     <div id="ab-form" style="margin-top:18px;background:var(--dim2);border:1px solid var(--border);border-radius:var(--rsm);padding:16px">
       <div class="label" style="margin-bottom:8px">Add contact</div>
@@ -795,7 +795,7 @@ textarea{resize:none;line-height:1.65}
 
     <div class="label">Amount</div>
     <div style="position:relative;margin-bottom:6px">
-      <input id="send-amt" type="number" inputmode="decimal" step="any" min="0" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="0.000000" oninput="amtClean(this);_sendMax=null" style="padding-right:64px">
+      <input id="send-amt" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="0.000000" oninput="amtClean(this);_sendMax=null" style="padding-right:64px">
       <button onclick="maxAmt()" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:var(--accent);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;font-family:var(--font)">MAX</button>
     </div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:20px" id="send-avail">Available: 0.000000</div>
@@ -899,7 +899,7 @@ textarea{resize:none;line-height:1.65}
   <div class="sh" style="position:relative;width:100%;max-height:85vh;overflow-y:auto">
     <button class="shx" onclick="closeSheet('sh-addrs')">✕</button>
     <h2 style="margin-bottom:6px">Your Addresses</h2>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:14px">Tap one to show it and its QR code.</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:14px">Click one to show it and its QR code.</div>
     <div id="addr-list" style="display:flex;flex-direction:column;gap:8px"></div>
   </div>
 </div>
@@ -1774,6 +1774,7 @@ async function _nativeUnlock(pin){
   var r; try{ r = await P.unlock({pin:pin}); }catch(e){ return 'error'; }
   if(r && r.ok) return 'ok';
   if(r && r.reason === 'wiped') return 'wiped';
+  if(r && typeof r.left === 'number') _pinAttempts = Math.max(_pinAttempts, _WIPE_AT - r.left);
   if(r && r.reason === 'locked' && r.retryMs){ _pinLockedUntil = Math.max(_pinLockedUntil, Date.now() + r.retryMs); try{ await _persistLockout(); }catch(e){} }
   return 'wrong';
 }
@@ -1857,11 +1858,7 @@ function boot(){
     _wasmReady = true;
     console.log('[BOOT] Native engine ready');
     if(!W.wallet) setTimeout(startPreGen, 600);
-    if(!W.wallet || (!W._hasPinSet && W.wallet)){
-      hideLoad();
-      if(!W.wallet) goPage('page-onboard');
-      else { enterApp(); }
-    }
+    if(W.wallet && !W._hasPinSet){ hideLoad(); enterApp(); }
   }).catch(function(e){
     console.error('[BOOT] Native engine failed:', e.message);
   });
@@ -1965,7 +1962,7 @@ function enterApp(){
       console.warn('[HIST] history missing (bal='+_totalBal.toFixed(4)+', txs='+(W.transactions||[]).length+') — rescanning from birthday='+_bday+' try '+(_tries+1));
       try{ localStorage.setItem('zw_hist_pending','1'); localStorage.setItem('zw_hist_tries', String(_tries+1)); }catch(e){}
       setNet('sync', 'Rebuilding transaction history...');
-      toast('Rebuilding transaction history — may take some time', 4000);
+      if(_totalBal > 0.000001) toast('Rebuilding transaction history — may take some time', 4000);
       W.scanHeight = _bday;
       doBlockchainSync().finally(stopSyncUI);
       return;
@@ -2066,7 +2063,7 @@ async function goCreate(){
     await new Promise(r=>setTimeout(r,50));
     var _t0 = Date.now();
     var _tipP = fetchNewWalletTip();
-    curWallet = await takeNewWallet();
+    curWallet = await takeNewWallet(); curWallet._made = Date.now();
     var _tKeys = Date.now() - _t0;
     var _tip = await _tipP;
     console.log('[CREATE] timing: keys='+_tKeys+'ms, keys+tip='+(Date.now()-_t0)+'ms, tip='+_tip);
@@ -2091,19 +2088,19 @@ function copySeed(){
   if(!s){toast('No seed');return;}
   try{
     if(window.Android && typeof window.Android.copySensitive === 'function' && window.Android.copySensitive(s)){
-      toast('Seed copied — clipboard will clear in 60s', 4500); return;
+      toast('Seed copied — clipboard will clear in 30s', 4500); return;
     }
   }catch(e){}
   try{
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).catch(function(){});
     else _copyText(s);
   }catch(e){}
-  toast('Seed copied — clipboard will clear in 60s', 4500);
+  toast('Seed copied — clipboard will clear in 30s', 4500);
   if(_seedClipTimer){ clearTimeout(_seedClipTimer); _seedClipTimer = null; }
   _seedClipTimer = setTimeout(function(){
     _seedClipTimer = null;
     try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('').catch(function(){}); }catch(e){}
-  }, 60000);
+  }, 30000);
 }
 
 function isWeakPin(v){
@@ -2149,6 +2146,7 @@ function sp(d){
     }
     else if(spBuf===spFirst){
       await finishPinSetup(spBuf, _setupMode==='pin8' ? 'pin8' : 'pin');
+      spBuf='';updDots('spindots','spd','');
     }
     else{for(let i=0;i<8;i++){const x=document.getElementById('spd'+i);if(x)x.className='pd err';}setTimeout(()=>{spBuf='';spPhase=0;spFirst='';setText('pintitle','Set Your PIN');setText('pinsub',"PINs didn't match — try again");const b=document.getElementById('pinbar2');if(b)b.style.background='var(--dim)';updDots('spindots','spd','');},900);}
   },150);}
@@ -2177,6 +2175,8 @@ async function finishPinSetup(secret, mode){
     } catch(e){ console.warn('[PINCONFIRM] fetchTip failed:', e.message); }
   }
   console.log('[PINCONFIRM] final scanHeight='+_targetScanHeight);
+  // A setup cut short can leave an old PIN in the main process, which would then refuse the new one.
+  if(_isDesktop() && !W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
   try { await saveSecure(secret, curWallet); }
   catch(e){ console.error('[PINCONFIRM] secure save failed'); toast('❌ Could not save your keys securely — please try again', 5000); return; }
   try{ localStorage.setItem('zw_pin_mode', mode); }catch(e){}
@@ -2191,7 +2191,7 @@ async function finishPinSetup(secret, mode){
   }
   await _enrollSendPin(secret);
   save();
-  const isImport = !!(curWallet.restoreHeight !== undefined && curWallet.mnemonic);
+  const isImport = !!curWallet.imported;
   const importMsg = curWallet.restoreHeight > 0
     ? 'Imported! Syncing from block ' + curWallet.restoreHeight.toLocaleString() + ' ✓'
     : 'Wallet ready! ✓';
@@ -2229,7 +2229,7 @@ async function doImportSeed(){
   try{
     await new Promise(r => setTimeout(r, 50));
     const w = await restoreWallet(phrase);
-    curWallet = {...w, restoreHeight: restoreHeight};
+    curWallet = {...w, restoreHeight: restoreHeight, imported: true};
     hideLoad();
     st.textContent = '';
     goSetupPin();
@@ -2267,6 +2267,7 @@ async function _loadLockout(){
       _pinLockedUntil = Math.max(_pinLockedUntil, Date.now() + 60000);
       return;
     }
+    try{ var _pm = await SecStore.get('zw_pin_mode'); if(_pm) localStorage.setItem('zw_pin_mode', _pm); }catch(e){}
   }
   _pinAttempts    = Math.max(_pinAttempts, la, sa);
   _pinLockedUntil = Math.max(_pinLockedUntil, ll, sl);
@@ -2358,7 +2359,7 @@ function startPinLockCountdown(){
       var left = _WIPE_AT - _pinAttempts;
       setText('pinlabel','Enter your '+_authNoun()+(left<=3 ? ' — '+left+' attempt'+(left===1?'':'s')+' left' : ''));
       setText('seed-pin-label','Enter your '+_authNoun()+' to continue');
-      if(_cpPhase===0) setText('chg-label','Enter your current PIN');
+      if(_cpPhase===0) setText('chg-label','Enter your current '+_authNoun());
     } else {
       var msg = 'Too many attempts — wait '+_fmtWait(rem);
       setText('pinlabel',msg);
@@ -2400,6 +2401,7 @@ function pp(d){
     setPinKeypadEnabled(false);
     setTimeout(async()=>{
       try{ await _beginPinAttempt(); }catch(e){ pinBuf=''; updDots('pindots','pd',''); startPinLockCountdown(); return; }
+      const _seq = window._lockSeq|0;
       const ok = await unlockWithPin(_entered);
       if(!ok && _unlockSvcError){
         pinBuf=''; updDots('pindots','pd',''); setPinKeypadEnabled(true);
@@ -2409,6 +2411,7 @@ function pp(d){
       if(ok){
         _locked = false;
         pinBuf=''; await _clearLockout();
+        if((window._lockSeq|0) !== _seq){ lockWallet(); return; }   // the app locked while the PIN was being checked
         if(localStorage.getItem(_SEND_ENROLLED) !== '1') _enrollSendPin(_entered, _entered);
         onPinUnlocked ? onPinUnlocked() : enterApp();
       } else {
@@ -2433,7 +2436,7 @@ function toggleBio(){
     var en = bioEnabled();
     Android.setBiometricEnabled(!en);
     updateBioRow();
-    toast(en ? 'Fingerprint disabled' : 'Fingerprint enabled');
+    if(en || !_isDesktop()) toast(en ? 'Fingerprint disabled' : 'Fingerprint enabled');
   }catch(e){}
 }
 function updateBioRow(){
@@ -2470,10 +2473,10 @@ window._onBioResult = function(ok){
   }
   else if(arguments[1]==='invalidated'){
     setText('pinlabel','Enter your '+_authNoun());
-    toast('Fingerprints changed on this phone — unlock with your PIN, then turn fingerprint back on in Settings', 6000);
+    toast('Fingerprints changed on this computer — unlock with your '+_authNoun()+', then turn fingerprint back on in Settings', 6000);
     try{ updateBioRow(); var bb=document.getElementById('bio-btn'); if(bb) bb.style.visibility='hidden'; }catch(e){}
   }
-  else if(arguments[1]==='pin_required'){ setText('pinlabel','Enter your PIN (needed once after the app starts)'); }
+  else if(arguments[1]==='pin_required'){ setText('pinlabel','Enter your '+_authNoun()+' (needed once after the app starts)'); }
   else{ setText('pinlabel','Try again or enter '+_authNoun()); }
 };
 var _bioAttemptedThisLock = false;
@@ -2562,7 +2565,7 @@ async function refreshFx(force){
     var old = _fxCache().rates || {};
     Object.keys(old).forEach(function(k){ if(!(k in rates) && _FX_ALT.indexOf(k) >= 0) rates[k] = old[k]; });
     localStorage.setItem(_FX_KEY, JSON.stringify({ts: Date.now(), date: date, rates: rates}));
-    console.log('[FX] rates updated (' + (j.date || '?') + ')');
+    console.log('[FX] rates updated (' + (date || '?') + ')');
     try{ updBals(); renderRecentTxs(); renderAllTxs(); updFiatRow(); }catch(e){}
   }catch(e){
     console.warn('[FX] rate update failed:', e && e.message);
@@ -2615,7 +2618,7 @@ function _balHidden(){ return localStorage.getItem(_HIDE_KEY) === '1'; }
 function toggleHideBal(){
   localStorage.setItem(_HIDE_KEY, _balHidden() ? '0' : '1');
   updBals(); try{ _updSendAvail(); }catch(e){} try{ renderRecentTxs(); renderAllTxs(); }catch(e){}
-  toast(_balHidden() ? 'Balances hidden — tap again to show' : 'Balances shown');
+  toast(_balHidden() ? 'Balances hidden — click again to show' : 'Balances shown');
 }
 
 var _PSW_KEY = 'zw_pend_swaps';
@@ -2713,7 +2716,8 @@ async function newSubaddress(){
     renderRecv();
     toast('New address ready');
   }catch(e){
-    toast('Could not make a new address: ' + ((e && e.message) || e), 5000);
+    var why = (e && e.message) || String(e);
+    toast(/No wallet/.test(why) ? 'Connect to a node first, then try again' : 'Could not make a new address: ' + why, 5000);
   }finally{
     clearTimeout(slow);
     _subBusy = false;
@@ -2921,6 +2925,11 @@ async function autoPickBestNode(){
 
     updSyncCard('ok','Connected · Block '+h+' · '+nodes[selectedNodeIdx].name+' · '+online[0].ms+'ms',100);
     toast('Connected to '+nodes[selectedNodeIdx].name);
+    if(W.wallet && !_locked){
+      clearTimeout(_nextSyncTimer);
+      pauseSync().catch(function(){});
+      startSyncUI(); doBlockchainSync().finally(stopSyncUI);
+    }
   }else{
     setNet('err','All nodes offline');
     updSyncCard('err','No nodes reachable — check your connection',0);
@@ -2967,6 +2976,8 @@ async function selectAndSaveNode(url, idx) {
     if (ping) ping.textContent = 'offline';
     if (statusEl) { statusEl.textContent = '❌ ' + (result.err || 'Node offline'); statusEl.style.color = 'var(--coral)'; }
     toast('Node unreachable: ' + (result.err || 'offline'), 4000);
+    // The generation bump above made any running sync stale: follow it with a fresh one.
+    if(!_locked && W.wallet){ startSyncUI(); doBlockchainSync().finally(stopSyncUI); }
   }
 }
 function testAllNodes(){testNode();}
@@ -3114,7 +3125,7 @@ function loadEngine(){
   }, function(e){
     console.error('[ENGINE] native wallet failed to start:', e && e.message);
     var _why = (e && e.message) || String(e);
-    try{ setNet('err', 'Wallet engine: ' + _why.slice(0, 60)); }catch(_){}
+    try{ setNet('err', 'Wallet engine: ' + _why); }catch(_){}
     toast('Wallet engine failed: ' + _why.slice(0, 120), 8000);
     throw e;
   }).finally(function(){ _engineLoadPromise = null; });
@@ -3403,6 +3414,11 @@ async function doBlockchainSync(){
       if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended (node/rescan changed)'); return; }
       var chainTip = info.height;
       console.log('[SYNC] chainTip='+chainTip);
+      if(chainTip > 0 && !_walletOpen && W.wallet && W.wallet._made && W.wallet.restoreHeight === undefined && W.scanHeight === 0){
+        // New wallet created while offline: start about a day before it was made, not at block 0.
+        W.wallet.restoreHeight = W.scanHeight = Math.max(1, chainTip - Math.ceil((Date.now() - W.wallet._made) / 120000) - 720);
+        save();
+      }
       setSyncBlocks(W.scanHeight, chainTip);
       setNet('sync', 'Syncing...');
 
@@ -3566,12 +3582,12 @@ async function doBlockchainSync(){
           _syncFailCount++;
           var cleanMsg = _formatWalletError(_emsg);
           if(_syncFailCount >= _MAX_SYNC_RETRIES){
-            setNet('err', 'Sync paused after '+_MAX_SYNC_RETRIES+' errors — tap dot to retry');
+            setNet('err', 'Sync paused after '+_MAX_SYNC_RETRIES+' errors — click the sync status to retry');
             updatePillText();
-            toast('Sync paused after '+_MAX_SYNC_RETRIES+' errors — tap status dot or switch node to retry', 6000);
+            toast('Sync paused after '+_MAX_SYNC_RETRIES+' errors — click the sync status or switch node to retry', 6000);
             return;
           }
-          setNet('err', cleanMsg.slice(0,50));
+          setNet('err', cleanMsg);
 
           var retryDelay = 30000;
           if(_emsg.includes('not loaded') || _emsg.includes('No wallet')) retryDelay = 3000;
@@ -3594,14 +3610,14 @@ async function doBlockchainSync(){
       _syncFailCount++;
       var msg = _formatWalletError(_outerMsg);
       if(_syncFailCount >= _MAX_SYNC_RETRIES){
-        setNet('err', 'Sync paused after '+_MAX_SYNC_RETRIES+' errors — tap dot to retry');
+        setNet('err', 'Sync paused after '+_MAX_SYNC_RETRIES+' errors — click the sync status to retry');
         updatePillText();
-        toast('Sync paused after '+_MAX_SYNC_RETRIES+' errors — tap status dot or switch node to retry', 6000);
+        toast('Sync paused after '+_MAX_SYNC_RETRIES+' errors — click the sync status or switch node to retry', 6000);
         return;
       }
-      setNet('err', msg.slice(0, 60));
+      setNet('err', msg);
       updatePillText();
-      toast('Sync error: ' + msg.slice(0, 60), 5000);
+      toast('Sync error: ' + msg, 5000);
       if (!msg.includes('No node') && !msg.includes('View key')) {
         clearTimeout(_nextSyncTimer);
         _nextSyncTimer = setTimeout(function(){
@@ -3676,8 +3692,8 @@ function _spendFailMsg(raw, asset, opts){
         : 'Not enough spendable funds — '+(lk > 0.000001 ? lk.toFixed(6)+' is' : 'part of your balance is')+' still unlocking (≈20 min). Wait a bit or use a smaller amount.';
     }
     return opts.swap
-      ? 'Not enough to cover amount + network fee' + (opts.src >= 0 ? ' from the chosen address' : '') + ' — lower the amount a little, or tap MAX.'
-      : 'Not enough to cover amount + network fee — lower the amount a little, or tap MAX to send everything minus the exact fee.';
+      ? 'Not enough to cover amount + network fee' + (opts.src >= 0 ? ' from the chosen address' : '') + ' — lower the amount a little, or click MAX.'
+      : 'Not enough to cover amount + network fee — lower the amount a little, or click MAX to send everything minus the exact fee.';
   }
   return _formatWalletError(msg);
 }
@@ -3712,6 +3728,8 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     }
   }catch(_){}
   if(_isUncertainRelayErr(err)) return { status: 'uncertain' };
+  // Several transactions go out one by one: a later one failing doesn't mean the first ones didn't leave.
+  if(prep && prep.count > 1 && /failed to commit/i.test(String((err && err.message) || err))) return { status: 'uncertain' };
   return { status: 'failed' };
 }
 async function _scPrepare(cfgObj, sweep){
@@ -3727,7 +3745,7 @@ async function _scPrepare(cfgObj, sweep){
       nodeUrl: fixNodeUrl(W.nodeUrl || 'https://node.lateo.dev:443'),
       sweep: !!sweep
     }), 120000);
-    if(gen !== _scPrepGen || _locked){ _discardPrep(); return null; }
+    if(gen !== _scPrepGen || _locked){ if(!_scPrep || _locked) _discardPrep(); return null; }
     if(!r || !r.token) throw new Error('The wallet built no transaction');
     var _mintRaw = r.minted != null ? r.minted : (r.receiveAmount != null ? r.receiveAmount : (r.destinationAmount != null ? r.destinationAmount : null));
     var _mintBig = null;
@@ -3755,9 +3773,9 @@ function _askFingerprint(cb){
   try{ Android.showBiometricPrompt('send'); }catch(e){ console.warn('[BIO] prompt failed:', e && e.message); _sendBioCb = null; cb(false, 'unavailable'); }
 }
 function _bioFailText(reason){
-  return reason === 'invalidated' ? 'Fingerprints changed on this phone — use your PIN, then turn fingerprint back on in Settings'
+  return reason === 'invalidated' ? 'Fingerprints changed on this computer — use your PIN, then turn fingerprint back on in Settings'
        : reason === 'unavailable' ? 'Fingerprint is not available — use your PIN'
-       : 'Fingerprint not confirmed — enter your PIN (or tap the fingerprint to try again)';
+       : 'Fingerprint not confirmed — enter your '+_authNoun()+' (or click the fingerprint to try again)';
 }
 var _scBioAsked = 0, _scBioFails = 0, _scBioSession = 0;
 function _scBioShow(){
@@ -3785,7 +3803,7 @@ function scUsePin(){ _scBioAsked = -1; _sendBioCb = null; _scPinView(true); }
 function scFingerprint(){
   var st = document.getElementById('sc-status');
   if(_scBusy) return;
-  if(_scPrepExpired()){ if(st) st.textContent = _scPrepReady() ? 'This review expired — tap Cancel and start again' : 'Wait for the exact fee…'; return; }
+  if(_scPrepExpired()){ if(st) st.textContent = _scPrepReady() ? 'This review expired — click Cancel and start again' : 'Wait for the exact fee…'; return; }
   var gen = _scPrepGen;
   _askFingerprint(async function(ok, reason){
     var m = document.getElementById('send-confirm-modal');
@@ -3802,7 +3820,7 @@ function scFingerprint(){
         }, 700);
         return;
       }
-      if(st) st.textContent = 'Fingerprint not recognized — enter your PIN';
+      if(st) st.textContent = 'Fingerprint not recognized — enter your '+_authNoun();
       scUsePin(); return;
     }
     _sendBioCb = null;
@@ -3812,7 +3830,7 @@ function scFingerprint(){
     var r = null; try{ r = P && P.authorizeSend ? await P.authorizeSend({pin:'', bio:true}) : null; }catch(e){}
     _scBusy = false;
     if(!m || m.style.display === 'none' || gen !== _scPrepGen || _locked) return;
-    if(!r || !r.ok){ console.warn('[BIO] authorizeSend:', JSON.stringify(r)); if(st) st.textContent = 'Could not authorize with fingerprint (' + ((r && r.reason) || 'no reply') + ') — enter your PIN'; scUsePin(); return; }
+    if(!r || !r.ok){ console.warn('[BIO] authorizeSend:', JSON.stringify(r)); if(st) st.textContent = 'Could not authorize with fingerprint (' + ((r && r.reason) || 'no reply') + ') — enter your '+_authNoun(); scUsePin(); return; }
     var _act = _scAction;
     closeSendConfirm(true);
     (_act || _executeSend)();
@@ -3863,7 +3881,7 @@ async function confirmSendAuth(submittedPin){
   if(_locked){ closeSendConfirm(false); return; }
   if(_scPrepExpired()){
     _scBusy=false; _scBuf=''; updDots('sc-dots','scd','');
-    if(st) st.textContent = _scPrepReady() ? 'This review expired — tap Cancel and start again' : 'Wait for the exact fee…';
+    if(st) st.textContent = _scPrepReady() ? 'This review expired — click Cancel and start again' : 'Wait for the exact fee…';
     return;
   }
   if(isPinLocked()){ _scBusy=false; if(st) st.textContent=_lockoutReadFailed ? 'Secure storage unavailable — restart app' : 'Locked — wait '+_fmtWait(_pinLockedUntil-Date.now()); _scBuf=''; updDots('sc-dots','scd',''); return; }
@@ -4126,7 +4144,7 @@ async function _executeSend(){
           ? 'Not enough spendable funds — part of your balance is still unlocking (change and newly received coins need ~10 blocks, ≈20 min). Wait a bit or send a smaller amount.'
           : 'Not enough spendable funds — '+(_lkE > 0.000001 ? _lkE.toFixed(6)+' is' : 'part of your balance is')+' still unlocking (change and newly received coins need ~10 blocks, ≈20 min). Wait a bit or send a smaller amount.';
       } else {
-        errMsg = 'Not enough to cover amount + network fee — lower the amount a little, or tap MAX to send everything minus the exact fee.';
+        errMsg = 'Not enough to cover amount + network fee — lower the amount a little, or click MAX to send everything minus the exact fee.';
       }
     } else {
       errMsg = _formatWalletError(errMsg);
@@ -4134,7 +4152,7 @@ async function _executeSend(){
     if(!_locked) openSheet('sh-send');
     var _st = document.getElementById('send-status');
     if(_st){ _st.textContent = '❌ '+errMsg; _st.style.color = 'var(--coral)'; }
-    toast('❌ '+errMsg.slice(0,60), 6000);
+    toast('❌ '+errMsg, 6000);
     console.error('doSend:', e);
   }finally{
     _sending = false;
@@ -4152,42 +4170,21 @@ function abRender(){
   var el=document.getElementById('ab-list'); if(!el) return;
   var list=abLoad();
   el.innerHTML = list.length ? list.map(function(c,i){
-    return '<div class="ab-row" data-i="'+i+'" style="cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none"><div class="ab-av">'+htmlEsc(c.n.charAt(0).toUpperCase())+'</div>'+
+    return '<div class="ab-row" data-i="'+i+'" style="cursor:pointer;user-select:none"><div class="ab-av">'+htmlEsc(c.n.charAt(0).toUpperCase())+'</div>'+
       '<div style="flex:1;min-width:0"><div class="ab-nm">'+htmlEsc(c.n)+'</div><div class="ab-ad">'+htmlEsc(abShort(c.a))+'</div></div>'+
-      '<button class="ab-del" style="display:none;background:var(--coral);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:700;font-family:var(--font);cursor:pointer" data-i="'+i+'">Delete</button></div>';
+      '<button class="ab-del" style="background:var(--coral);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:700;font-family:var(--font);cursor:pointer" data-i="'+i+'">Delete</button></div>';
   }).join('') : '<div style="font-size:13px;color:var(--muted);text-align:center;padding:22px 0">No contacts yet</div>';
 }
-(function(){
-  var t=null, held=false, sx=0, sy=0;
-  function row(e){ return e.target.closest && e.target.closest('.ab-row'); }
-  function clear(){ clearTimeout(t); t=null; }
-  document.addEventListener('pointerdown',function(e){
-    var r=row(e); if(!r || e.target.closest('.ab-del')) return;
-    held=false; sx=e.clientX; sy=e.clientY; clear();
-    t=setTimeout(function(){
-      held=true;
-      var d=r.querySelector('.ab-del'); var wasOpen = d && d.style.display!=='none';
-      document.querySelectorAll('#ab-list .ab-del').forEach(function(b){ b.style.display='none'; });
-      if(d && !wasOpen) d.style.display='block';
-      try{ navigator.vibrate&&navigator.vibrate(30); }catch(_){}
-    },500);
-  });
-  document.addEventListener('pointermove',function(e){ if(t && (Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)) clear(); });
-  ['pointerup','pointercancel'].forEach(function(n){ document.addEventListener(n,clear); });
-  document.addEventListener('contextmenu',function(e){ if(row(e)) e.preventDefault(); });
-  document.addEventListener('click',function(e){
-    var d=e.target.closest && e.target.closest('.ab-del');
-    if(d){ var a=abLoad(), c=a[+d.getAttribute('data-i')]; if(c){ a.splice(+d.getAttribute('data-i'),1); abStore(a); abRender(); toast('Deleted '+c.n); } return; }
-    var r=row(e); if(!r) return;
-    if(held){ held=false; return; }
-    var vis=r.querySelector('.ab-del'); if(vis && vis.style.display!=='none'){ vis.style.display='none'; return; }
-    abPick(+r.getAttribute('data-i'));
-  });
-})();
+document.addEventListener('click',function(e){
+  var d=e.target.closest && e.target.closest('.ab-del');
+  if(d){ var a=abLoad(), c=a[+d.getAttribute('data-i')]; if(c){ a.splice(+d.getAttribute('data-i'),1); abStore(a); abRender(); toast('Deleted '+c.n); } return; }
+  var r=e.target.closest && e.target.closest('.ab-row');
+  if(r) abPick(+r.getAttribute('data-i'));
+});
 function abOpen(targetId){
   if(_locked) return;
   _abTarget = (typeof targetId==='string') ? targetId : null;
-  document.getElementById('ab-hint').style.display = _abTarget ? 'block' : 'none';
+  setText('ab-hint', _abTarget ? 'Click a contact to use it.' : 'Click a contact to copy its address.');
   document.getElementById('ab-msg').textContent=''; 
   abRender();
   document.getElementById('sh-book').classList.add('open');
@@ -4690,7 +4687,7 @@ async function _qrOpenStream(gen){
   }catch(e){}
   if(myGen !== _qrOpenGen){ _qrStop(s); return null; }
   if(!others.length) return s;
-  _qrStop(s);                        // many phones can only open one camera at a time
+  _qrStop(s);   // release it first: some cameras can't be opened twice
   for(var i = 0; i < others.length && i < 4; i++){
     if(myGen !== _qrOpenGen) return null;
     try{
@@ -5275,7 +5272,7 @@ function copyTxidFromRow(e){
   var row = e.target.closest('.tr');
   var tid = row && row.getAttribute('data-txid');
   if(tid && tid.indexOf('pending') !== 0){
-    navigator.clipboard&&navigator.clipboard.writeText(tid);
+    _copyText(tid);
     toast('TX ID copied!');
   }
 }
@@ -5296,7 +5293,7 @@ function initSeedPinUI(){
   var kp = document.getElementById('seed-keypad'), dots = document.getElementById('seed-pin-dots');
   if(kp) kp.style.display=''; if(dots) dots.style.display='';
   _showDots('seed-pd', _pinLen());
-  setText('seed-pin-label','Enter your PIN to continue');
+  setText('seed-pin-label','Enter your '+_authNoun()+' to continue');
   updDots('seed-pin-dots','seed-pd','');
   if(isPinLocked()) startPinLockCountdown(); else setPinKeypadEnabled(true);
 }
@@ -5345,14 +5342,14 @@ async function _revealSeedAfterAuth(enteredPin){
 }
 // If any step fails the old PIN is written back, so a failed change can't lock you out.
 var _cpBuf='', _cpPhase=0, _cpOld='', _cpFirst='', _cpNewMode='pin6', _cpBusy=false;
-function cpUpdSub(){ var e=document.getElementById('cp-sub'); if(!e) return; e.textContent = _pinLen()+' digits · tap to change'; }
+function cpUpdSub(){ var e=document.getElementById('cp-sub'); if(!e) return; e.textContent = _pinLen()+' digits · click to change'; }
 function cpOpen(){
   if(!W.wallet){ toast('No wallet'); return; }
   _cpBuf=''; _cpPhase=0; _cpOld=''; _cpFirst=''; _cpBusy=false;
   _cpNewMode = _pinMode()==='pin8' ? 'pin8' : 'pin6';
   document.getElementById('cp-mode-row').style.display='none';
   _showDots('chg-pd', _pinLen()); updDots('chg-dots','chg-pd','');
-  setText('chg-label','Enter your current PIN');
+  setText('chg-label','Enter your current '+_authNoun());
   goPage('page-chg-pin');
   if(isPinLocked()) startPinLockCountdown(); else setPinKeypadEnabled(true);
 }
@@ -5388,16 +5385,16 @@ function cpKey(d){
       }
     } else if(phase===1){
       if(v===_cpOld){ for(var i=0;i<8;i++){var x=document.getElementById('chg-pd'+i); if(x) x.className='pd err';}
-        setTimeout(function(){ _cpBuf=''; _cpBusy=false; updDots('chg-dots','chg-pd',''); setText('chg-label','New PIN must be different — try again'); },700); return; }
+        setTimeout(function(){ _cpBuf=''; _cpBusy=false; updDots('chg-dots','chg-pd',''); setText('chg-label','It must be different from the current one — try again'); },700); return; }
       if(isWeakPin(v)){
         for(var j=0;j<8;j++){var y=document.getElementById('chg-pd'+j); if(y) y.className='pd err';}
         setTimeout(function(){ _cpBuf=''; _cpBusy=false; updDots('chg-dots','chg-pd',''); setText('chg-label','Too easy to guess (like 123456) — pick another'); },700); return; }
       _cpFirst=v; _cpBuf=''; _cpPhase=2; _cpBusy=false; document.getElementById('cp-mode-row').style.display='none';
-      updDots('chg-dots','chg-pd',''); setText('chg-label','Confirm your new PIN');
+      updDots('chg-dots','chg-pd',''); setText('chg-label','Enter it again to confirm');
     } else {
       if(v!==_cpFirst){
         for(var k=0;k<8;k++){var z=document.getElementById('chg-pd'+k); if(z) z.className='pd err';}
-        setTimeout(function(){ _cpBuf=''; _cpFirst=''; _cpPhase=1; _cpBusy=false; document.getElementById('cp-mode-row').style.display='flex'; cpMode(_cpNewMode); setText('chg-label',"PINs didn't match — enter a new PIN"); },800);
+        setTimeout(function(){ _cpBuf=''; _cpFirst=''; _cpPhase=1; _cpBusy=false; document.getElementById('cp-mode-row').style.display='flex'; cpMode(_cpNewMode); setText('chg-label',"They didn't match — try again"); },800);
         return;
       }
       try{ await cpApply(_cpOld, v); }finally{ _cpBusy = false; }
@@ -5406,16 +5403,21 @@ function cpKey(d){
 }
 async function cpApply(oldPin, newPin){
   setText('chg-label','Saving…');
-  var oldMode = localStorage.getItem('zw_pin_mode');
+  var oldMode = localStorage.getItem('zw_pin_mode'), keep = null;
+  var newMode = _cpNewMode==='pin8' || _cpNewMode==='pass' ? _cpNewMode : 'pin';
   try{
     var ok = await unlockWithPin(oldPin);
     if(!ok || !W.wallet || !W.wallet.mnemonic) throw new Error('Could not unlock your keys');
-    await saveSecure(newPin);
-    localStorage.setItem('zw_pin_mode', _cpNewMode==='pin8' ? 'pin8' : 'pin');
+    if(_isDesktop()) await _zwPlugin().holdSecrets({pinMode: oldMode});
+    keep = Object.assign({}, W.wallet);   // a lock during the change empties W.wallet.mnemonic
+    await saveSecure(newPin, keep);
+    if(_isDesktop()) await SecStore.set('zw_pin_mode', newMode);
+    localStorage.setItem('zw_pin_mode', newMode);
     // The new PIN must open the same seed before the change counts as done.
     var back = (await verifyPin(newPin)) ? await decryptMnemonic(newPin) : null;
-    if(!back || back !== W.wallet.mnemonic) throw new Error('Check failed');
-    W.pin = newPin; _clearLockout();
+    if(!back || back !== keep.mnemonic) throw new Error('Check failed');
+    if(!_locked) W.pin = newPin;
+    _clearLockout();
     if(!(await _enrollSendPin(newPin, oldPin))){
       try{ localStorage.removeItem(_SEND_ENROLLED); }catch(e){}
       // Desktop: the wallet-file key is wrapped by the same native call; the PIN change must not
@@ -5423,13 +5425,14 @@ async function cpApply(oldPin, newPin){
       if(_isDesktop()) throw new Error('Native re-wrap failed');
     }
     _cpOld=''; _cpFirst=''; _cpBuf=''; _cpPhase=0;
-    cpUpdSub(); navTo('settings'); toast('✅ PIN changed to '+_modeLen(_cpNewMode)+' digits', 3500);
+    cpUpdSub(); navTo('settings'); toast(newMode==='pass' ? '✅ Passphrase changed' : '✅ PIN changed to '+_modeLen(newMode)+' digits', 3500);
   }catch(e){
     console.warn('[PIN] change failed, restoring old PIN:', e && e.message);
-    try{ if(oldMode) localStorage.setItem('zw_pin_mode', oldMode); else localStorage.removeItem('zw_pin_mode'); await saveSecure(oldPin); W.pin=oldPin; }catch(e2){ console.error('[PIN] restore failed', e2); }
+    try{ if(oldMode) localStorage.setItem('zw_pin_mode', oldMode); else localStorage.removeItem('zw_pin_mode'); if(keep){ await saveSecure(oldPin, keep); if(_isDesktop()) await SecStore.set('zw_pin_mode', oldMode || 'pin'); } if(!_locked) W.pin=oldPin; }catch(e2){ console.error('[PIN] restore failed', e2); }
     _cpBuf=''; _cpFirst=''; _cpPhase=0; _cpOld=''; cpUpdSub(); navTo('settings');
     toast('❌ PIN not changed — your old PIN still works', 5000);
   }
+  if(_locked && _isDesktop()){ try{ _zwPlugin().lock().catch(function(){}); }catch(e){} }   // locked meanwhile: undo the unlock above
 }
 
 function seedPinDel(){if(_seedRevealBuf.length>0){_seedRevealBuf=_seedRevealBuf.slice(0,-1);updDots('seed-pin-dots','seed-pd',_seedRevealBuf);}}
@@ -5472,7 +5475,7 @@ async function doRescan(fromZero){
       try{ var _dm = await decryptMnemonic(W.pin); if(_has25(_dm)) W.wallet.mnemonic = _dm; }catch(e){}
     }
     if(!W.wallet || !_has25(W.wallet.mnemonic)){
-      toast('To rescan, lock the app and unlock it with your PIN first (not fingerprint)', 6000);
+      toast('To rescan, lock the app and unlock it with your '+_authNoun()+' first (not fingerprint)', 6000);
       return;
     }
   }
@@ -5503,7 +5506,8 @@ async function doRescan(fromZero){
   _walletOpen = false; _listenerRegistered = false; _connectedDaemonUrl = '';
   _fixTsRan = false;
   if(_canRebuild){
-    try{ Android.clearWalletCache(); }catch(e){ console.warn('[RESCAN] clearWalletCache:', e && e.message); }
+    try{ await Android.clearWalletCache(); }
+    catch(e){ toast('Could not rescan: ' + ((e && e.message) || 'error'), 5000); _syncAbort = false; resumeBackgroundSync(); return; }
     W.wallet.restoreHeight = h;
     console.log('[RESCAN] fallback: stored wallet removed, rebuilding from the seed at block '+h+' (restoreHeight now '+W.wallet.restoreHeight+')');
   }
@@ -5630,7 +5634,8 @@ async function doWipe(opts){
       }
     }
   }catch(e){}
-  try { if (window.Android && Android.clearWalletCache) Android.clearWalletCache(); } catch(_) {}
+  if (_isDesktop()) { try { _zwPlugin().wipe().catch(function(){}); } catch(_) {} }
+  else { try { if (window.Android && Android.clearWalletCache) Android.clearWalletCache(); } catch(_) {} }
   _bioAttemptedThisLock = false;
   window._qrBuilt = false;
   W={wallet:null,_hasPinSet:false,nodeUrl:'https://node.lateo.dev:443',balances:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},lockedBals:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},prices:{ZPH:0,ZSD:1.00,ZRS:0,ZYS:1.00},transactions:[],scanHeight:0};
@@ -6208,12 +6213,12 @@ async function _executeSwap(){
         ? (_balHidden()
             ? 'Not enough spendable funds — part of your balance is still unlocking (≈20 min). Wait a bit or swap a smaller amount.'
             : 'Not enough spendable funds — ' + (lkE > 0.000001 ? lkE.toFixed(6) + ' is' : 'part of your balance is') + ' still unlocking (≈20 min). Wait a bit or swap a smaller amount.')
-        : 'Not enough to cover amount + network fee' + (q.src >= 0 ? ' from the chosen address' : '') + ' — lower the amount a little, or tap MAX.';
+        : 'Not enough to cover amount + network fee' + (q.src >= 0 ? ' from the chosen address' : '') + ' — lower the amount a little, or click MAX.';
     } else {
       msg = _formatWalletError(msg);
     }
     _swStatus('❌ ' + msg, 'var(--coral)');
-    toast('❌ ' + msg.slice(0,60), 6000);
+    toast('❌ ' + msg, 6000);
     console.error('swap:', e);
   }finally{
     _swBusy = false; _sending = false;
@@ -6222,7 +6227,7 @@ async function _executeSwap(){
     try{ swRefresh(); }catch(e){}
   }
 }
-(function(){ var _ub = updBals; updBals = function(){ var r = _ub.apply(this, arguments); try{ swRefresh(); }catch(e){} return r; }; })();
+(function(){ var _ub = updBals; updBals = function(){ var r = _ub.apply(this, arguments); try{ swRefresh(); }catch(e){} try{ _updSendAvail(); }catch(e){} return r; }; })();
 </script>
 </body>
 </html>

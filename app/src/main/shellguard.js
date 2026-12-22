@@ -21,6 +21,8 @@ function install(app) {
     process.exit(1);
   }
   app.enableSandbox();
+  // Chromium would download a dictionary from Google at start, outside Tor.
+  app.on('session-created', (s) => { s.setSpellCheckerLanguages([]); s.setSpellCheckerEnabled(false); });
   app.on('web-contents-created', (_e, wc) => {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
     wc.on('will-attach-webview', (e) => e.preventDefault());

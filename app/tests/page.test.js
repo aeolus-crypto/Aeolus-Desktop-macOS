@@ -1,0 +1,46 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'www', 'index.html'), 'utf8');
+function fnSrc(name) {
+  const m = new RegExp('\\n((?:async )?function ' + name + '\\([\\s\\S]*?\\n}\\n)').exec(html);
+  assert.ok(m, name + ' not found');
+  return m[1];
+}
+
+test('amount boxes hand the typed text to cleanAmountStr, so 1,5 is 1.5 and not 15', () => {
+  for (const id of ['send-amt', 'sw-amt', 'sw-to-amt']) assert.match(html, new RegExp('<input id="' + id + '" type="text"'));
+  const clean = vm.runInNewContext('(' + fnSrc('cleanAmountStr') + ')');
+  assert.equal(clean('1,5'), '1.5');
+  assert.equal(clean('1,234.56'), '1234.56');
+  assert.equal(clean('0.12345678'), '0.123456');
+});
+
+test('a cancelled review never discards the review that replaced it', async () => {
+  let discards = 0, prepared = [];
+  const ctx = vm.createContext({
+    BigInt, Number, Date, JSON, clearTimeout, W: { nodeUrl: 'x' }, _scPrep: null, _scPrepGen: 0, _locked: false, _sending: false, _syncAbort: false, _nextSyncTimer: 0,
+    _scFeeRows() {}, _scSetStatus() {}, pauseSync: async () => {}, resumeBackgroundSync() {}, fixNodeUrl: (u) => u,
+    _withTimeout: (p) => p, _discardPrep: () => { discards++; },
+    _wCmd: () => new Promise((r) => prepared.push(r)),
+  });
+  vm.runInContext(fnSrc('_scPrepare'), ctx);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const first = ctx._scPrepare({}, false);
+  await tick();
+  ctx._scPrepGen++; ctx._scPrep = null;
+  const second = ctx._scPrepare({}, false);
+  await tick();
+  prepared[0]({ token: 'a' }); prepared[1]({ token: 'b' });
+  assert.equal(await first, null);
+  assert.equal((await second).token, 'b');
+  assert.equal(discards, 0);
+});
+
+test('Copy TX ID uses the bridge, so the copy is cleared later', () => {
+  assert.doesNotMatch(fnSrc('copyTxidFromRow'), /navigator\.clipboard/);
+});

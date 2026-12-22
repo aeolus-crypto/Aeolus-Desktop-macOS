@@ -101,7 +101,7 @@ class Tor {
   }
 
   async _tick(portFile) {
-    if (this.socksPort && this.progress >= 100) { clearInterval(this._poll); this._poll = null; return; }
+    if (this.socksPort && this.progress >= 100) { clearInterval(this._poll); this._poll = null; this._changed(); return; }
     if (this._busy) return;
     this._busy = true;
     try {

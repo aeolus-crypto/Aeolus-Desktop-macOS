@@ -35,6 +35,8 @@ class WalletPlugin {
     this.prepared = null;
     this.selfTestPassed = false;
     this.stopRequested = false;
+    this.stops = 0;
+    this.openFailed = false;
     this.wiped = false;
     this.lastProgress = 0;
     this.nodeUrl = '';
@@ -86,8 +88,22 @@ class WalletPlugin {
 
   _wrapWith(secret) {
     if (!this.sessionPw) this._vaultPassword();
-    this.vault.set('wallet_password_wrapped', vaultkey.wrap(secret, this.sessionPw));
-    if (this.vault.has('wallet_password')) this.vault.remove('wallet_password');
+    this.vault.update({ wallet_password_wrapped: vaultkey.wrap(secret, this.sessionPw), wallet_password: undefined, held: undefined });
+  }
+
+  /** Keeps the page's old secrets until enrollSendPin() has moved the wallet key to the new PIN. */
+  holdSecrets(page, pinMode) {
+    if (!this.wrapped || !this._unlocked) throw new Error('Wallet is locked — enter your PIN');
+    const held = { zw_pin_mode: pinMode };
+    for (const k of ['zw_pin_hash', 'zw_enc_mnemonic', 'zw_enc_viewkey']) { const v = page.get(k); if (v !== null) held[k] = v; }
+    this.vault.set('held', held);
+    return { ok: true };
+  }
+
+  /** At start: a PIN change was cut short, so the old PIN counts again. */
+  restoreHeld(page) {
+    const held = this.vault.get('held');
+    if (held) page.update(held);
   }
 
   _wipeFiles() {
@@ -151,21 +167,23 @@ class WalletPlugin {
       let opened = false;
 
       if (this.hasWallet) {
+        const keys = fs.readFileSync(this.keysFile).toString('base64');
+        const cache = fs.readFileSync(this.cacheFile).toString('base64');
         try {
-          await this.engine.call('open_data', {
-            password,
-            keys: fs.readFileSync(this.keysFile).toString('base64'),
-            cache: fs.readFileSync(this.cacheFile).toString('base64'),
-          });
+          await this.engine.call('open_data', { password, keys, cache });
           this.open = true;
           const info = await this.engine.call('info');
           const other = expectAddress && expectAddress !== info.address;
           if (other || (wantSpend && info.viewOnly)) {
             await this.engine.call('close'); this.open = false; this._wipeFiles();
           } else opened = true;
-        } catch (_) {
-          try { await this.engine.call('close'); } catch (__) {}
+          this.openFailed = false;
+        } catch (e) {
+          try { await this.engine.call('close'); } catch (_) {}
           this.open = false;
+          // The engine died instead of refusing the files: keep them, and rebuild only if it happens again.
+          if (!e.answered && !this.openFailed) { this.openFailed = true; throw e; }
+          this.openFailed = false;
           this._wipeFiles();
         }
       }
@@ -196,7 +214,9 @@ class WalletPlugin {
   setListener() { return { ok: true }; }
 
   sync() {
+    const stops = this.stops;
     return this._serial(async () => {
+      if (stops !== this.stops) return { ok: true };   // stopped while it was waiting
       this.stopRequested = false;
       try {
         if (!this.open) throw new Error('No wallet');
@@ -207,6 +227,7 @@ class WalletPlugin {
           // the current one and try once more, so the user never has to reconnect by hand.
           if (!/not connected|no connection/i.test(String(e && e.message))) throw e;
           await this._connect(this.nodeUrl || 'https://node.lateo.dev:443');
+          if (this.stopRequested) return { ok: true };
           r = await this.engine.call('sync');
         }
         if (r.fetched > 0) await this._persist();
@@ -222,6 +243,7 @@ class WalletPlugin {
 
   async stopSyncing() {
     this.stopRequested = true;
+    this.stops++;
     try { await this.engine.call('stop_syncing'); } catch (_) {}
     return { ok: true };
   }
@@ -253,7 +275,9 @@ class WalletPlugin {
     if (!pr) throw new Error('The block header has no pricing record');
     const rate = (k) => { if (typeof pr[k] !== 'number') throw new Error('The pricing record has no ' + k); return pr[k] / 1e12; };
     const spot = rate('spot'), stable = rate('stable'), reserve = rate('reserve'), y = rate('yield_price');
-    return { ok: true, ZPH: spot, ZSD: stable * spot, ZRS: reserve * spot, ZYS: y * stable * spot };
+    const opt = (k) => (typeof pr[k] === 'number' && pr[k] > 0 ? pr[k] / 1e12 : 0);
+    const rates = { stable, stableMa: opt('stable_ma'), reserve, reserveMa: opt('reserve_ma'), yield: y };
+    return { ok: true, ZPH: spot, ZSD: stable * spot, ZRS: reserve * spot, ZYS: y * stable * spot, rates };
   }
 
   _query(m) { return this._serial(async () => { if (!this.open) throw new Error('No wallet'); return this.engine.call(m); }); }
@@ -285,6 +309,7 @@ class WalletPlugin {
       return { ok: true, unverified: true };
     }
     if (ok) {
+      if (this.vault.get('held')) { this.auth.adopt(secret); this.vault.remove('held'); }
       this.guard.clear();
       this._unlocked = true;
       this.pinThisRun = true;
@@ -300,6 +325,7 @@ class WalletPlugin {
 
   bioUnlock() {
     if (!this.sessionReady) return false;
+    this.guard.clear();
     this._unlocked = true;
     return true;
   }
@@ -388,8 +414,7 @@ class WalletPlugin {
   async rescanWallet({ height = 0 }) {
     let h = Number(height);
     h = Number.isFinite(h) && h > 0 ? Math.min(Math.floor(h), 1e15) : 0;
-    this.stopRequested = true;
-    try { await this.engine.call('stop_syncing'); } catch (_) {}
+    await this.stopSyncing();
     return this._serial(async () => {
       if (!this.open) throw new Error('No wallet');
       await this._clearPrepared();
@@ -413,25 +438,29 @@ class WalletPlugin {
   }
 
   async closeWallet() {
-    this.stopRequested = true;
-    try { await this.engine.call('stop_syncing'); } catch (_) {}
+    this.stopSyncing();
     return this._serial(async () => { await this._closeNow(); return { ok: true }; });
   }
 
-  async wipe() {
-    this.auth.clear();
-    this.wiped = true;
-    this.stopRequested = true;
-    this._wipeFiles();
-    try { await this.engine.call('stop_syncing'); } catch (_) {}
-    await this._serial(async () => {
+  /** Removes the stored wallet files only; the page rebuilds them from the seed. */
+  async clearCache() {
+    this.stopSyncing();
+    return this._serial(async () => {
       this.prepared = null;
       if (this.open) { try { await this.engine.call('close'); } catch (_) {} this.open = false; }
       this._wipeFiles();
-      this.vault.clear();
-      this._dropSession();
+      return { ok: true };
     });
-    return { ok: true };
+  }
+
+  // The secrets go at once and only once: a wallet made while the old one still closes keeps its own.
+  async wipe() {
+    this.wiped = true;
+    this.vault.clear();
+    this.auth.clear();
+    this._dropSession();
+    this._wipeFiles();
+    return this.clearCache();
   }
 
   async httpPost({ url = '', body = '', timeoutMs = 12000 }) {
@@ -443,8 +472,7 @@ class WalletPlugin {
   async torStatus() { return { status: this.tor.status, progress: this.tor.progress }; }
 
   async shutdown() {
-    this.stopRequested = true;
-    try { await this.engine.call('stop_syncing'); } catch (_) {}
+    this.stopSyncing();
     await Promise.race([this._serial(() => this._closeNow()), new Promise((r) => setTimeout(r, 4000))]);
     this._dropSession();
   }
