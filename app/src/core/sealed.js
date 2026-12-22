@@ -1,12 +1,6 @@
 'use strict';
-// Encrypted files for the app's secrets, sealed by the platform (the desktop counterpart of the iOS
-// Keychain items).
-//
-//   master.key   32 random bytes, sealed by the platform (the macOS Keychain). Never stored in clear.
-//   <name>.bin   "AEO1" | 12-byte nonce | AES-256-GCM(master, JSON) | 16-byte tag,
-//                with the file name as associated data, so files can't be swapped for each other.
-//
-// Files are written atomically (temp + rename) with mode 0600 in a 0700 directory.
+// Files sealed with a random master key that the platform (macOS Keychain) keeps encrypted. The file name
+// is authenticated too, so one file can't be swapped for another.
 
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +31,6 @@ class Sealer {
 
   get keyFile() { return path.join(this.dir, 'master.key'); }
 
-  /** The master key, created (and sealed) on first use. */
   key() {
     if (this._key) return this._key;
     if (fs.existsSync(this.keyFile)) {
@@ -70,13 +63,11 @@ class Sealer {
     return Buffer.concat([d.update(ct), d.final()]);
   }
 
-  /** Drops the in-memory master key (zeroed). The next use unseals it again from the keyring. */
   forgetKey() {
     if (this._key) this._key.fill(0);
     this._key = null;
   }
 
-  /** Wipes the master key: every sealed file becomes unreadable. */
   destroy() {
     if (this._key) this._key.fill(0);
     this._key = null;
@@ -101,7 +92,6 @@ class SealedStore {
     return this._data;
   }
 
-  /** Drops the decrypted copy from memory (on lock). The next read decrypts the file again. */
   forget() { this._data = null; }
 
   get(k) { const v = this._load()[k]; return v === undefined ? null : v; }

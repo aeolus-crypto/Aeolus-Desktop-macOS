@@ -83,7 +83,6 @@
     if (b && /Paste/.test(b.textContent)) setTimeout(function () { call(function () { D.clearSeedClipboard(); }); }, 800);
   }, true);
 
-  // When the words are drawn (desktop.js draws them in its own renderSeed), start them hidden.
   function hideNewWords() {
     var pg = $('page-create'), g = $('seed-display');
     if (pg && g && pg.classList.contains('dsk-seed') && g.querySelector('.stxt')) {
@@ -107,7 +106,6 @@
     showArmed = Date.now(); h.click();
   }, true);
 
-  // Settings → View seed: warn about recorders, close the sheet by itself after 2 minutes.
   var seedSheetTimer = null;
   wrap('_revealSeedAfterAuth', async function (orig, a) {
     var r = await orig.apply(this, a);
@@ -124,7 +122,6 @@
     return r;
   });
 
-  // Backup check: before the PIN step of a NEW wallet, ask back 4 random words.
   function quiz(done) {
     var words = String((typeof curWallet !== "undefined" && curWallet && curWallet.mnemonic) || '').trim().split(/\s+/);
     if (words.length < 12) return done();

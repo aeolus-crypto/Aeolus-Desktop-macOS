@@ -1,6 +1,4 @@
-# aeolus-engine: the shared Zephyr wallet engine (zephyr-engine/engine, the same C interface the iOS
-# app links) as a desktop helper process. Built against zephyr's wallet libraries from
-# zephyr-engine/scripts/build_zephyr_desktop.sh.
+# Built by macos/build_engine.sh, which builds zephyr's wallet libraries first.
 cmake_minimum_required(VERSION 3.16)
 project(aeolus_engine C CXX)
 
@@ -18,8 +16,6 @@ set(ENGINE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../zephyr-engine/engine")
 set(MONERO_PROJECT "${ZEPHYR_SRC}")
 set(MONERO_PROJECT_SRC "${MONERO_PROJECT}/src")
 
-# AEOLUS_STATIC_DEPS (macos/build_engine.sh): Boost, OpenSSL, libsodium, unbound, expat and zeromq come
-# as static libraries from the pinned prefix in macos/deps.env instead of the system's shared copies.
 option(AEOLUS_STATIC_DEPS "link the pinned dependency prefix statically" OFF)
 if(AEOLUS_STATIC_DEPS)
   set(Boost_USE_STATIC_LIBS ON)
@@ -45,14 +41,12 @@ endif()
 # Ledger support in zephyr's device layer (the wallet never opens a device, but it links)
 pkg_check_modules(HIDAPI hidapi-libusb)
 
-# The engine's C interface without the iOS-only built-in tor (desktop runs the tor binary itself).
 add_executable(aeolus-engine
   aeolus_engine_main.cpp
   engine_sandbox.cpp
   ${ENGINE_SRC}/zephyr_ios.cpp
   ${ENGINE_SRC}/zephyr_ios_wallet.cpp
   ${ENGINE_SRC}/zephyr_ios_selftest.cpp
-  ${ENGINE_SRC}/zephyr_ios_diag.cpp
   ${ZEPHYR_CPP}/src/utils/gen_utils.cpp
   ${ZEPHYR_CPP}/src/utils/monero_utils.cpp
   ${ZEPHYR_CPP}/src/daemon/monero_daemon_model.cpp
@@ -138,11 +132,7 @@ target_link_libraries(aeolus-engine PRIVATE
   ${DEP_LIBS} ${HIDAPI_LIBRARIES}
   Threads::Threads ${CMAKE_DL_LIBS}
 )
-# Hardening, set explicitly so the engine gets it on any toolchain, not only Ubuntu's defaults:
-# PIE, full RELRO, non-executable stack, stack protector, stack-clash protection, FORTIFY_SOURCE,
-# format-string checks and (x86-64) CET. engine/check_hardening.sh verifies the built binary
-# (macos/check_hardening.sh on macOS, where RELRO and CET do not apply).
-# zephyr's own static libraries are hardened by zephyr's CMake (its hardening section is on by default).
+# macos/check_hardening.sh verifies the result.
 include(CheckPIESupported)
 check_pie_supported()
 set_target_properties(aeolus-engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -158,13 +148,10 @@ endforeach()
 # FORTIFY needs optimisation; undefine first so a distribution default (2) doesn't clash with ours.
 target_compile_options(aeolus-engine PRIVATE ${AEOLUS_HARDEN_CFLAGS}
   $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2>)
-# Our own files only (not the zephyr-cpp sources compiled into this target): libstdc++ bounds
-# assertions and format-string errors.
+# Our own files only, not the zephyr-cpp sources in this target.
 set_source_files_properties(aeolus_engine_main.cpp engine_sandbox.cpp PROPERTIES
   COMPILE_DEFINITIONS _GLIBCXX_ASSERTIONS COMPILE_OPTIONS -Werror=format-security)
 if(APPLE)
-  # Mach-O: PIE is ld64's default (-pie keeps it explicit); the stack is never executable. No
-  # RPATH: the engine links only system libraries. macos/check_hardening.sh verifies the binary.
   target_link_options(aeolus-engine PRIVATE -Wl,-pie -Wl,-dead_strip)
 else()
   target_link_options(aeolus-engine PRIVATE -pie -Wl,-z,relro,-z,now -Wl,-z,noexecstack -Wl,--build-id=sha1)

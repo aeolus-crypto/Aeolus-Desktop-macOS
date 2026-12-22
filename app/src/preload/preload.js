@@ -1,10 +1,5 @@
 'use strict';
-// The bridge the page sees, identical in shape to the iOS/Android shells:
-//   window.Capacitor.Plugins.ZephyrWallet   wallet engine (every method returns a promise)
-//   window.Capacitor.Plugins.SecureStorage  the page's secrets, sealed by the OS keyring
-//   window.Android                          biometric, sensitive copy, wipe, debug log
-//   window.AeolusDesktop                    desktop extras (window controls, Tor mode, node security)
-// Nothing else of Node or Electron reaches the page.
+// The whole bridge: nothing else of Node or Electron reaches the page.
 
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -45,7 +40,6 @@ contextBridge.exposeInMainWorld('Capacitor', {
   Plugins: { ZephyrWallet, SecureStorage },
 });
 
-// window.Android answers some questions synchronously; keep a copy of the biometric state here.
 let bio = { available: false, enabled: false, name: 'Fingerprint' };
 try { bio = ipcRenderer.sendSync('bio-state-sync') || bio; } catch (_) {}
 ipcRenderer.on('bio-state', (_e, s) => { bio = s; window.dispatchEvent(new Event('aeolus-bio')); });
@@ -85,7 +79,6 @@ contextBridge.exposeInMainWorld('AeolusDesktop', {
   maximize: () => sh('maximize'),
   close: () => sh('close'),
   quit: () => sh('quit'),
-  // background sync, tray and auto-lock (main/background.js)
   setPref: (key, value) => sh('setPref', { key: String(key), value }),
   lockState: (locked) => sh('lockState', !!locked),
   activity: () => sh('activity'),

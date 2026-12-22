@@ -1,9 +1,4 @@
 'use strict';
-// The unlock rule shared by every desktop platform (and enforced again natively for the send PIN):
-//   - a PIN of at least 6 digits (6 or 8 in the page's keypad, up to 32 typed), or
-//   - an alphanumeric passphrase: 6..128 printable characters with at least one letter.
-// Trivial secrets (repeated digits, straight runs, repeated short groups, one repeated character)
-// are refused at setup.
 
 const MIN = 6;
 const MAX_PIN = 32;
@@ -20,12 +15,10 @@ function isPassphrase(s) {
   return true;
 }
 
-/** True for any secret the wallet accepts for unlock / send authorization. */
 function valid(s) {
   return isPin(s) || isPassphrase(s);
 }
 
-/** True when a new secret is too easy to guess (setup and change only). */
 function weak(s) {
   if (!valid(s)) return true;
   if (isPin(s)) {

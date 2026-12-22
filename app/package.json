@@ -14,8 +14,7 @@
   "scripts": {
     "www": "node scripts/prepare_www.js",
     "start": "npm run www && electron .",
-    "test": "node --test tests/*.test.js",
-    "dist:mac": "npm run www && electron-builder --mac"
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -36,14 +35,6 @@
       {
         "from": "resources/icons/icon.png",
         "to": "icon.png"
-      },
-      {
-        "from": "resources/bin-mac/${arch}",
-        "to": "bin",
-        "filter": [
-          "aeolus-engine",
-          "tor"
-        ]
       }
     ],
     "asar": true,
@@ -57,24 +48,13 @@
       "grantFileProtocolExtraPrivileges": false
     },
     "publish": null,
-    "artifactName": "Aeolus-Wallet-v1.0-mac-${arch}.${ext}",
     "directories": {
       "buildResources": "build-res"
     },
     "afterPack": "scripts/sign_helpers.js",
     "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
       "category": "public.app-category.finance",
       "icon": "build-res/icon.png",
-      "minimumSystemVersion": "13.0",
       "identity": "-",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,

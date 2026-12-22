@@ -1,8 +1,3 @@
-// zephyr-native.js
-// index.html talks to its wallet through one small command protocol
-// (_wCmd -> worker.postMessage -> _wOnMessage). This file answers that protocol with the
-// native ZephyrWallet plugin (myzephyr-java) instead of a WASM Web Worker.
-// Nothing else in index.html had to change. Loaded just before </body>.
 (function () {
   'use strict';
 
@@ -10,9 +5,8 @@
     return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ZephyrWallet;
   }
 
-  // ONE native event listener for the whole life of the page. index.html re-creates its
-  // "worker" after a wallet delete + import; a listener per worker would deliver every
-  // balance event twice and double the deltas.
+  // One listener for the life of the page: index.html makes a new "worker" after a delete and import, and a second
+  // listener would count every balance event twice.
   var sink = null, listenerReady = null;
   function ensureListener(P) {
     if (!listenerReady) {
@@ -42,7 +36,6 @@
       },
       stopSyncing: function ()  { return P.stopSyncing(); },
       createSubaddress: function (m) { return P.createSubaddress({ label: m.label || '', minCount: m.minCount || 0 }); },
-      // Two-step send: build without broadcasting (exact fee), then broadcast after the PIN.
       prepareTxs:      function (m) { return P.prepareTxs({ txConfigJson: m.txConfigJson, nodeUrl: m.nodeUrl || '', sweep: !!m.sweep }); },
       relayPrepared:   function (m) { return P.relayPrepared({ token: m.token, nodeUrl: m.nodeUrl || '' }); },
       discardPrepared: function () { return P.discardPrepared(); },
@@ -68,9 +61,7 @@
             function (e)   { if (!alive) return; onmessage({ data: { type: 'error',  id: m.id, cmd: m.cmd, message: (e && e.message) || String(e) } }); }
           );
       },
-      // index.html calls terminate() when it drops the engine (delete wallet, or recovery).
-      // Close the native wallet (it saves itself); "Delete wallet" additionally wipes the
-      // stored data through Android.clearWalletCache().
+      // Called on delete and on recovery. Closing saves the wallet; deleting also wipes its files.
       terminate: function () {
         alive = false;
         if (sink === onmessage) sink = null;
@@ -85,9 +76,6 @@
     return P.validateAddress({ address: String(addr || '') });
   };
 
-  // Node requests (get_info, pings, tx status) go through Android's HTTP stack instead of the
-  // WebView's XMLHttpRequest: no CORS, no mixed-content rules, no WebView hangs. index.html's
-  // nativePost() calls this first; when it returns nothing (plugin missing) the old XHR path runs.
   window.__nativePost = function (url, body) {
     var P = plugin();
     if (!P || typeof P.httpPost !== 'function') return null;
@@ -111,8 +99,6 @@
     status: function () { var P = plugin(); return (P && typeof P.torStatus === 'function') ? P.torStatus() : null; }
   };
 
-  // Wallet keys (create / restore from a seed phrase) and engine readiness: native zephyr-java,
-  // replacing the old keys WASM. Each returns a promise, or null when the plugin is missing.
   var _ready = null;
   window.__nativeReady = function () {
     var P = plugin();

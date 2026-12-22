@@ -6,7 +6,6 @@
 
   var ADDR_RE = /ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}/g;
   var ADDR_ONE = /^ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}$/;
-  // 12 or more lowercase words in a row (Zephyr/Monero seeds are 25, BIP-39 12/24).
   var SEED_RE = /\b(?:[a-z]{3,12}[ \t,]+){11,}[a-z]{3,12}\b/gi;
   // key=value, key: value and JSON ("key":"value"); the key may carry a prefix (unlocked_balance, W.pin)
   var SECRET_KV = /([A-Za-z_.]*?(?:pin|pass(?:word|phrase)?|seed|mnemonic|words|view_?key|spend_?key|secret|private_?key))(["']?)\s*[=:]\s*("[^"]*"|'[^']*'|[^\s,;)\]}]+)/gi;
@@ -21,7 +20,7 @@
       .replace(ADDR_RE, function (a) { return a.slice(0, 4) + '…[address]'; })
       .replace(/\b[0-9a-fA-F]{64,}\b/g, '[hex64]')
       .replace(/\b[0-9a-fA-F]{8}\.\.\.[0-9a-fA-F]{6}\b/g, '[txid]')
-      .replace(/\b(?:0x)?[0-9a-fA-F]{16,63}\b/g, '[hex]')                // key images, payment ids, short keys
+      .replace(/\b(?:0x)?[0-9a-fA-F]{16,63}\b/g, '[hex]')
       .replace(/\b[a-z2-7]{16,56}\.onion\b/gi, '[onion]')
       .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[ip]')
       .replace(/\b(?:[0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b/g, '[ip]')

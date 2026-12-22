@@ -9,14 +9,6 @@ const ALERT_DEBOUNCE = 4_000;       // collect outputs this long, so change outp
 const SEEN_MAX = 2_000;
 
 class BackgroundSync {
-  /**
-   * @param {object} o
-   * @param {import('./wallet').WalletPlugin} o.wallet
-   * @param {() => boolean} o.enabled   setting "sync while locked"
-   * @param {() => boolean} o.isLocked
-   * @param {() => boolean} o.sessionReady  the PIN has been entered once in this app run
-   * @param {(s: object) => void} o.onStatus
-   */
   constructor({ wallet, enabled, isLocked, sessionReady, log = () => {}, onStatus = () => {} }) {
     Object.assign(this, { wallet, enabled, isLocked, sessionReady, log, onStatus });
     this.timer = null;
@@ -28,7 +20,6 @@ class BackgroundSync {
 
   get shouldRun() { return !this.stopped && this.enabled() && this.isLocked() && !!this.sessionReady(); }
 
-  /** Call on lock, on unlock, on setting changes: (re)schedules the loop. */
   kick(delay = 1_000) {
     clearTimeout(this.timer);
     this.timer = null;
@@ -75,17 +66,9 @@ class BackgroundSync {
 }
 
 class PaymentAlerts {
-  /**
-   * @param {object} o
-   * @param {{get(k:string):any, set(k:string,v:any):any}} o.store  sealed store 'alerts' (keyring-only)
-   * @param {() => boolean} o.enabled           setting "payment alerts"
-   * @param {() => boolean} o.userIsLooking     window focused and unlocked: the page shows it already
-   * @param {(n: number) => void} o.notify       shows the desktop notification for n payments
-   * @param {() => (Buffer|null)} o.secret       session secret (key-storage wallet.sessionPw); null = memory only
-   */
   constructor({ store, enabled, userIsLooking, notify, secret = () => null, log = () => {}, debounce = ALERT_DEBOUNCE }) {
     Object.assign(this, { store, enabled, userIsLooking, notify, secret, log, debounce });
-    this._key = null;           // HMAC key for the stored txid list, or null (memory only)
+    this._key = null;
     this.pending = new Map();
     this.spentTx = new Set();
     this.timer = null;
@@ -98,7 +81,6 @@ class PaymentAlerts {
 
   _load() {
     if (this._seen && (this._key || !this._secretKey())) return;
-    // First load, or the session key just became available: (re)load the stored list under it.
     const k = this._secretKey();
     let s = [], o = [];
     if (k) { try { s = this.store.get('seen') || []; o = this.store.get('own') || []; } catch (_) {} }
@@ -121,7 +103,7 @@ class PaymentAlerts {
   }
 
   _save() {
-    if (!this._key) return;   // no session key: keep the list in memory only
+    if (!this._key) return;
     const cap = (set) => { const a = [...set]; return a.length > SEEN_MAX ? a.slice(a.length - SEEN_MAX) : a; };
     try { this.store.set('seen', cap(this._seen)); this.store.set('own', cap(this._own)); } catch (e) { this.log('alerts: save failed ' + ((e && e.message) || e)); }
   }
@@ -203,12 +185,6 @@ class PaymentAlerts {
 }
 
 class AutoLock {
-  /**
-   * @param {object} o
-   * @param {() => number} o.idleMinutes   0 = off
-   * @param {() => boolean} o.isLocked
-   * @param {(why: string) => void} o.lock
-   */
   constructor({ idleMinutes, isLocked, lock, log = () => {}, now = () => Date.now(), every = 10_000 }) {
     Object.assign(this, { idleMinutes, isLocked, lock, log, now });
     this.lastActivity = now();

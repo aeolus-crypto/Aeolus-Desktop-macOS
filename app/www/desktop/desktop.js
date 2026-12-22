@@ -1,13 +1,3 @@
-// Aeolus desktop layer, loaded after the shared wallet page (index.html → aeolus-app.js).
-// It changes no wallet logic; it adds:
-//   1. the window chrome (title bar, aurora background, privacy cover, fingerprint overlay);
-//   2. the left sidebar after unlock: Wallet · Swap · Blockchain Stats · Settings;
-//   3. the Blockchain Stats page (node get_info, last blocks, reserve);
-//   4. alphanumeric passphrase unlock beside the 6/8-digit PIN (6+ characters, at least one letter);
-//   5. physical keyboard support for every PIN pad;
-//   6. a Desktop Security card in Settings (Tor routing, node encryption, keyring);
-//   7. background sync and auto-lock: reports lock state to the main process (which keeps syncing
-//      while locked), locks when the main process asks (idle, minimize, tray, screen lock, suspend).
 (function () {
   'use strict';
   var D = window.AeolusDesktop || {};
@@ -154,9 +144,7 @@
       };
       window.setSyncBlocks._dsk = true;
     }
-    // Phone-only tips don't apply on desktop.
     try { var oT = window.toast; if (oT) window.toast = function (m) { if (/press and hold/i.test(String(m))) return; return oT.apply(this, arguments); }; } catch (e) {}
-    // Keep the node link and sync going without visiting the Network tab.
     setInterval(function () {
       if (!document.body.classList.contains('dsk-nav')) return;
       var fresh = window._dskChainAt && Date.now() - window._dskChainAt < 45000;
@@ -342,9 +330,7 @@
     }
   }
 
-  // The page's PIN flows feed digits one by one and act when the buffer reaches _pinLen().
-  // In passphrase mode we make that length the length of what was typed, then feed it the same
-  // way, so every flow (setup, lock screen, seed reveal, change, send) runs unchanged.
+  // The page acts when the buffer reaches _pinLen(), so a passphrase sets that length and is fed in the same way.
   var PASS = 'pass', passLen = 0;
   function passValid(v) { return typeof v === 'string' && v.length >= 6 && v.length <= 128 && /[A-Za-z\u00C0-\uFFFF]/.test(v) && !/[\u0000-\u001F\u007F]/.test(v); }
   function passWeak(v) {
@@ -424,7 +410,6 @@
     }
   }
 
-  // keypad id -> { dots, key function, context: is passphrase active here? }
   var PADS = [
     { pad: 'sp-keypad', dots: 'spindots', key: function (c) { sp(c); }, on: function () { return _setupMode === PASS; }, reset: function () { spBuf = ''; } },
     { pad: 'pin-keypad', dots: 'pindots', key: function (c) { pp(c); }, on: function () { return _pinMode() === PASS; }, reset: function () { pinBuf = ''; } },
@@ -539,7 +524,6 @@
     var p = i.prefs; if (!p) return;
     var cur = { run_in_bg: p.runInBackground ? '1' : '0', lock_on_hide: p.lockOnHide ? '1' : '0', lock_idle_min: String(p.lockIdleMin) };
     document.querySelectorAll('.seg button[data-p]').forEach(function (b) { b.classList.toggle('on', cur[b.getAttribute('data-p')] === b.getAttribute('data-v')); });
-    // The main process owns "sync while locked" and "payment alerts"; keep the page's switches in step.
     try {
       if (typeof _bgSyncEnabled !== 'undefined' && _bgSyncEnabled !== !!p.bgSync) {
         _bgSyncEnabled = !!p.bgSync; localStorage.setItem('zw_bg_sync2', p.bgSync ? '1' : '0');
@@ -553,8 +537,7 @@
     var st = i.bgStatus || {};
     set('dsk-bg-st', st.state === 'syncing' ? 'Syncing in the background\u2026' : 'Stops syncing and payment alerts until you open it again.');
   }
-  // Payments found while locked must get their history row: use History from Wallet Records (as the
-  // Android toggle does when Background Sync is turned on).
+  // Payments found while locked get their row only when history comes from the wallet's records.
   function bgHistoryFromWallet() {
     try {
       if (typeof _histFromWallet !== 'function' || _histFromWallet()) return;
@@ -585,7 +568,6 @@
         _lastActivity = n; D.activity().catch(function () {});
       }, { passive: true, capture: true });
     });
-    // Desktop wording for the shared Background Sync / Payment Alerts rows.
     if (typeof updateBgSyncUI === 'function') {
       var orig = updateBgSyncUI;
       updateBgSyncUI = function () {
@@ -598,8 +580,7 @@
     setInterval(reportLock, 2000);
     reportLock();
   }
-  // A node with a self-signed certificate presented a key the app doesn't know (or a changed one).
-  // Nothing is trusted until the user compares the fingerprint with the node operator's and approves.
+  // Nothing is trusted here until the user compares the fingerprint and approves.
   var _seenKeys = {};
   async function nodeKeys() {
     var box = $('dsk-nodekeys');
@@ -708,8 +689,6 @@
     try { if (bioAvailable() && !bioEnabled()) $('dsk-bio-offer').classList.add('on'); } catch (e) {}
   }
 
-
-  // New wallet: seed phrase screen in the "Minimal" desktop style (no boxes, no scrolling).
   function seedPage() {
     var pg = $('page-create'); if (!pg) return;
     var copy = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -745,8 +724,7 @@
     fp: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 5.5A7 7 0 0 1 19 11c0 2-.2 4-.8 5.8"/><path d="M5 9a7 7 0 0 1 1.3-2.5"/><path d="M5 13c0 1.6-.3 3-1 4.4"/><path d="M15 12c0 3-.6 5.6-1.8 7.8"/><path d="M9 12a3 3 0 0 1 6 0"/></svg>'
   };
 
-  // Buttons this file writes at run time can't use inline onclick under the strict CSP.
-  // They carry data-act="fn()" or data-act="fn('arg')" instead, for these functions only.
+  // The strict CSP blocks inline onclick, so these buttons carry data-act, limited to the functions below.
   var ACTS = { goCreate: 1, goPage: 1, copySeed: 1, goSetupPin: 1 };
   document.addEventListener('click', function (ev) {
     var b = ev.target && ev.target.closest && ev.target.closest('[data-act]');
@@ -997,8 +975,7 @@
     } finally { _chainBusy = false; }
   }
   var _tip = 0;
-  // Price history from the oracle price stored in each block header. 1D reads every 12th block of
-  // the last 720; 1M and 1Y read 48 evenly spaced single blocks. Results are cached for 10 minutes.
+  // The oracle price is in each block header; sample blocks instead of reading all of them.
   async function drawHistory(force) {
     if (!_tip) return;
     if (_histBusy) { _histAgain = true; return; }

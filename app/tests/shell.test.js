@@ -1,5 +1,4 @@
 'use strict';
-// Electron shell hardening: fuses, debug-switch refusal, sandbox and web-contents guard (no Electron needed).
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -69,4 +68,15 @@ test('web-contents-created guard denies popups, webviews and outside navigation'
   ev['will-navigate'](e, 'https://evil.example/');
   ev['will-navigate'](e, 'app://aeolus/index.html');
   assert.strictEqual(prevented, 2);
+});
+
+test('the page can only load files from its own folder', () => {
+  const { pageFile } = require('../src/main/shellguard');
+  const at = (p) => pageFile('/app/www', 'app://aeolus/' + p);
+  assert.strictEqual(at(''), 'file:///app/www/index.html');
+  assert.strictEqual(at('desktop/desktop.js?v=1'), 'file:///app/www/desktop/desktop.js');
+  for (const p of ['..%2fpackage.json', 'a/..%2f..%2f..%2fetc/passwd', '%5c..%5c..%5cpackage.json', '..%5cpackage.json', 'a%00.js', '%zz', '..%2fwww-other/x']) {
+    assert.strictEqual(at(p), null, p);
+  }
+  assert.strictEqual(pageFile('/app/www', 'app://evil/index.html'), null);
 });

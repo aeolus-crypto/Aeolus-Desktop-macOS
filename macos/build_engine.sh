@@ -22,8 +22,8 @@ done
 
 WORK="$ROOT/macos/work"            # git-ignored
 SRC="$WORK/sources"
-P="$WORK/prefix-$A"                # static dependency prefix (kept between builds)
-BLD="$WORK/deps-build-$A"
+P="$WORK/prefix-$A-$MACOS_MIN"                # static dependency prefix (kept between builds)
+BLD="$WORK/deps-build-$A-$MACOS_MIN"
 NP="$(sysctl -n hw.ncpu)"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 CLANG="$(xcrun -f clang)"; CLANGXX="$(xcrun -f clang++)"
@@ -33,7 +33,11 @@ export SDKROOT="$SDK"
 export PKG_CONFIG_LIBDIR="$P/lib/pkgconfig" PKG_CONFIG_PATH=""
 MAP="-ffile-prefix-map=$ROOT=. -ffile-prefix-map=$BLD=deps"
 TARGET_FLAGS="-arch $A -mmacosx-version-min=$MACOS_MIN -isysroot $SDK"
-HARD="-O2 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=2"
+# A newer SDK also declares functions that the oldest supported macOS lacks. Any call to one stops the
+# build here instead of crashing the wallet there.
+GUARD="-Werror=unguarded-availability-new"
+export ac_cv_func_pipe2=no ac_cv_func_accept4=no
+HARD="-O2 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=2 $GUARD"
 IGNORE_PREFIXES="/opt/homebrew;/usr/local;/opt/local"
 
 mkdir -p "$SRC"
@@ -61,7 +65,14 @@ fetch "$UNBOUND_FILE" "$UNBOUND_SHA256" "$UNBOUND_URLS"
 fetch "$ZEROMQ_FILE" "$ZEROMQ_SHA256" "$ZEROMQ_URLS"
 fetch "$BOOST_FILE" "$BOOST_SHA256" "$BOOST_URLS"
 # pinned zephyr + zephyr-cpp (by commit) with the security backports and the iOS/macOS patch layer
-[ -d "$ROOT/zephyr-engine/work/zephyr/.git" ] || ZIOS_BACKPORTS=1 "$ROOT/zephyr-engine/scripts/setup_tree.sh"
+# The stamp is written last, so an interrupted setup can't leave a tree without the security patches.
+Z="$ROOT/zephyr-engine"
+STAMP="$(cd "$Z" && find pins.env patches -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256)"
+if [ "$(cat "$Z/work/.patched" 2>/dev/null)" != "$STAMP" ]; then
+  rm -rf "$Z/work"
+  ZIOS_BACKPORTS=1 "$Z/scripts/setup_tree.sh"
+  echo "$STAMP" > "$Z/work/.patched"
+fi
 
 STAMP="$P/.complete-$(cat "$ROOT/macos/deps.env" "$0" | shasum -a 256 | cut -c1-16)"
 if [ ! -f "$STAMP" ]; then
@@ -104,24 +115,24 @@ COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$A" -DCMAKE_OSX_DE
   -DCMAKE_IGNORE_PREFIX_PATH="$IGNORE_PREFIXES" -DCMAKE_PREFIX_PATH="$P" -DOPENSSL_ROOT_DIR="$P"
   -DOPENSSL_USE_STATIC_LIBS=ON -DBOOST_ROOT="$P" -DBoost_NO_SYSTEM_PATHS=ON -DBoost_USE_STATIC_LIBS=ON
   -DBoost_NO_BOOST_CMAKE=ON)
-ZB="$ROOT/zephyr-engine/work/build/zephyr-macos-$A"
+ZB="$ROOT/zephyr-engine/work/build/zephyr-macos-$A-$MACOS_MIN"
 # NO_AES on arm64: Apple clang's ARMv8 slow-hash path gave unstable results on iOS.
 # No Ledger/HID support: the wallet never opens a device.
 cmake -S "$ROOT/zephyr-engine/work/zephyr" -B "$ZB" "${COMMON[@]}" -DBUILD_TESTS=OFF -DUSE_CCACHE=OFF \
   -DUSE_DEVICE_TREZOR=OFF -DBUILD_DOCUMENTATION=OFF -DUSE_READLINE=OFF -DSTATIC=OFF -DARCH="$ZARCH" -DNO_AES="$NO_AES" \
   -DCMAKE_DISABLE_FIND_PACKAGE_HIDAPI=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-  -DCMAKE_C_FLAGS="-DFORCE_USE_HEAP=1 $MAP" -DCMAKE_CXX_FLAGS="$MAP" >/dev/null
+  -DCMAKE_C_FLAGS="-DFORCE_USE_HEAP=1 $GUARD $MAP" -DCMAKE_CXX_FLAGS="$GUARD $MAP" >/dev/null
 make -C "$ZB" -j"$NP" wallet cryptonote_protocol >/dev/null
 
 . "$ROOT/zephyr-engine/pins.env"
-EB="$WORK/engine-build-$A"
+EB="$WORK/engine-build-$A-$MACOS_MIN"
 SOURCES="zephyr $ZEPHYR_TAG ${ZEPHYR_SHA:0:12}, zephyr-cpp ${ZEPHYR_CPP_SHA:0:12}, backports on, desktop Darwin-$A"
 cmake -S "$ROOT/engine" -B "$EB" "${COMMON[@]}" -DZEPHYR_CPP="$ROOT/zephyr-engine/work/zephyr-cpp" \
   -DZEPHYR_SRC="$ROOT/zephyr-engine/work/zephyr" -DZEPHYR_BUILD="$ZB" -DZIOS_SOURCES="$SOURCES" \
-  -DAEOLUS_STATIC_DEPS=ON -DCMAKE_C_FLAGS="$MAP" -DCMAKE_CXX_FLAGS="$MAP" >/dev/null
+  -DAEOLUS_STATIC_DEPS=ON -DCMAKE_C_FLAGS="$GUARD $MAP" -DCMAKE_CXX_FLAGS="$GUARD $MAP" >/dev/null
 cmake --build "$EB" -j"$NP" >/dev/null
 
-BIN="$ROOT/app/resources/bin-mac/$OUTA"
+BIN="$ROOT/app/resources/bin-mac/${BIN_NAME:-$OUTA}"
 mkdir -p "$BIN"
 install -m 0755 "$EB/aeolus-engine" "$BIN/aeolus-engine"
 strip "$BIN/aeolus-engine"

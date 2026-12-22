@@ -1,39 +1,57 @@
 # Aeolus Wallet Desktop (macOS)
 
-A non-custodial Zephyr wallet for Macs. It is an Electron app around `aeolus-engine`, a small helper
-process built on the same Zephyr wallet engine as the Aeolus iOS app. It has PIN or passphrase unlock,
-encrypted local storage backed by the macOS Keychain, a fixed node allowlist with TLS, and optional Tor.
+A non-custodial Zephyr wallet for Macs: PIN or passphrase unlock, encrypted storage backed by the
+macOS Keychain, a fixed list of nodes over TLS, and optional Tor.
+
+## Which build do I need?
+
+Open the Apple menu > About This Mac. "Chip: Apple M…" is Apple Silicon. "Processor: Intel" is Intel.
+
+| Your Mac | macOS | Run this |
+|---|---|---|
+| **Apple Silicon** (M1 and newer) | 13 or later | `./build-apple-silicon.sh` |
+| **Intel** | 13 or later | `./build-intel.sh` |
+| **Intel, macOS 12 only** | 12 | `./build-intel-macos12.sh` |
+
+Use the macOS 12 build only on a Mac that can't update to macOS 13. It needs an older Electron
+(version 43), whose security updates end around January 5, 2027. macOS 11 and older are not supported.
+
+## Build it
+
+1. Install Apple's command line tools: `xcode-select --install`
+2. Install [Homebrew](https://brew.sh), then the build tools:
+
+   ```sh
+   brew install cmake pkgconf node@22
+   export PATH="$(brew --prefix node@22)/bin:$PATH"
+   ```
+3. Put this folder at a path without spaces, open Terminal in it and run the script for your Mac.
+   The first build compiles everything from source and takes a while.
+
+The DMG is saved in its own folder, with the Mac it is for in its name:
+
+- `app/dist/apple-silicon/Aeolus-Wallet-v1.0-apple-silicon.dmg`
+- `app/dist/intel/Aeolus-Wallet-v1.0-intel.dmg`
+- `app/dist/intel-macos12/Aeolus-Wallet-v1.0-intel-macos12.dmg`
+
+An Apple Silicon Mac can make all three. To test the Intel engine there too, install Rosetta first:
+`softwareupdate --install-rosetta`.
+
+## Open it
+
+Open the DMG and drag Aeolus Wallet to Applications. The app is not notarized by Apple, so if macOS
+blocks the first launch, choose Open Anyway in System Settings > Privacy & Security. macOS may ask for
+your login password so the app can use its Keychain item, and asks again after you install a new build.
+
+Touch ID is off, because it needs a paid Apple Developer account.
+
+## What's inside
 
 | Folder | What it is |
 |---|---|
-| `zephyr-engine/` | The pinned Zephyr engine sources, patch layers and its C interface |
-| `engine/` | `aeolus-engine`, the helper process over that interface |
-| `app/` | The Electron app: main process, security core, page, tests and packaging config |
-| `macos/` | macOS build scripts for the engine and Tor |
+| `app/` | The Electron app, its tests and packaging |
+| `engine/` | `aeolus-engine`, the wallet process the app talks to |
+| `zephyr-engine/` | Pinned Zephyr sources and patches |
+| `macos/` | Build scripts for the engine, Tor and the app |
 
-## Build
-
-Needs a Mac on macOS 13 or later with the Xcode command line tools, Node.js 22, cmake and pkg-config
-(`brew install cmake pkgconf`).
-
-```sh
-macos/build_tor.sh                                        # both architectures
-macos/build_engine.sh arm64 && macos/build_engine.sh x86_64
-cd app && npm ci
-npm test
-npm run dist:mac         # app/dist/*.dmg, one for Apple silicon (arm64) and one for Intel (x64)
-```
-
-## Run
-
-```sh
-cd app && npm start      # from source
-```
-
-`npm start` needs only the engine and Tor for your own Mac's architecture. `.github/workflows/macos.yml`
-does the whole build on GitHub's Mac runners; start it by hand from the Actions tab.
-
-Packaged: open the .dmg and drag Aeolus Wallet to Applications. The app is ad-hoc signed and not
-notarized by Apple, so macOS blocks the first launch. Open System Settings > Privacy & Security and
-choose Open Anyway. macOS may also ask for your login password so the app can use its Keychain item,
-and asks again after each new version.
+Run the tests with `cd app && npm ci && npm test`.

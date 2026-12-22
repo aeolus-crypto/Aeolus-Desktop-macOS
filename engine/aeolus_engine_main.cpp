@@ -1,29 +1,13 @@
-// aeolus-engine: the Zephyr wallet engine (zephyr_ios.h's C interface, shared with the iOS app) as a
-// helper process for the desktop apps. The shell (Electron main process, or a native shell) talks to
-// it over stdin/stdout, one JSON object per line:
+// The Zephyr wallet engine as a helper process, spoken to over stdin/stdout, one JSON object per line:
 //
 //   request   {"id":n,"m":"method","p":{...}}
 //   response  {"id":n,"ok":true,"r":{...}}   |   {"id":n,"ok":false,"e":"message"}
 //   event     {"ev":"wallet","d":{"type":"progress"|"balancesChanged"|"outputReceived"|"outputSpent",...}}
 //
-// Threading, as the iOS and Android plugins:
-//  - wallet methods run in order on ONE wallet thread (a zios_wallet is not thread-safe);
-//  - key derivation (keys, validate_address, selftest, version) runs on its own thread;
-//  - stop_syncing is answered on the reader thread at once, so it can reach a running sync.
-// Secrets (mnemonic, vault password, keys data) only travel over this process's own pipes and are
-// wiped from engine memory after use: request lines are parsed in place and the buffer is wiped when
-// the call ends, and responses are written with write(2) from buffers that are wiped afterwards.
-// stdout carries protocol lines only; the core logs nowhere unless AEOLUS_ENGINE_LOG is set (level 0,
-// errors only).
-//
-// Boundary checks (every request, before the core sees it): a line is at most kMaxLine bytes; id is an
-// integer 1..2^53-1; m is a known method; p is an object holding only that method's known fields, each
-// of its type, size-limited, with no NUL byte; base64 is strict; set_daemon only takes the shell's
-// loopback gateway; create's config only takes the fields the shell uses (never a path or a node).
-// A bad request gets {"ok":false,"e":"Invalid request: <field>"} and never reaches the core.
-//
-// Process hardening (engine_sandbox.cpp): no core dumps, no debugger attach, crashes exit without a
-// dump, no-new-privs and a seccomp filter. The ready event reports what took effect.
+// Wallet methods run in order on one thread, because a zios_wallet is not thread-safe. Keys methods have
+// their own thread. stop_syncing is answered on the reader thread, so it can reach a running sync.
+// Secrets travel only over these pipes and are wiped from memory after use. Every request is checked
+// here first, so a malformed one never reaches the core.
 
 #include <algorithm>
 #include <cerrno>

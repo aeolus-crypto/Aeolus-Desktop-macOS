@@ -69,7 +69,6 @@ test('gateway TLS: a self-signed node needs approval (no first-use pinning), ref
     return { key: fs.readFileSync(path.join(d, n + '.key')), cert: fs.readFileSync(path.join(d, n + '.crt')) };
   };
   const serve = (c) => new Promise((res) => { const s = tls.createServer(c, (x) => { x.on('error', () => {}); x.end('hi'); }); s.listen(0, '127.0.0.1', () => res(s)); });
-  // audit 3: no trust on first use. 'localhost' stands in for a 'ca-or-pin' node.
   const g = new Gateway({ tor: null, pins: new SealedStore(new Sealer(tmp(), fakePlatform), 'pins'), getTorMode: () => 'onion',
     trustPolicy: () => 'ca-or-pin', shippedPins: () => [] });
   const s1 = await serve(mk('a'));

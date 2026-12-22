@@ -1,5 +1,5 @@
 /*
- * zephyr_ios: a C interface to zephyr-cpp's in-process wallet (monero_wallet_full), for Swift.
+ * zephyr_ios: a C interface to zephyr-cpp's in-process wallet (monero_wallet_full).
  *
  * Conventions
  *  - Strings are UTF-8. Every char* this library returns is heap memory owned by the caller and
@@ -7,8 +7,7 @@
  *    results (a mnemonic, keys) are secrets.
  *  - Functions that can fail take `char** err`. On failure they return NULL / 0 / -1 and, when
  *    err is not NULL, set *err to a message (free it with zios_free). On success *err is untouched.
- *  - A zios_wallet* is not thread-safe: the caller runs every call on one serial queue, as the
- *    Android plugin runs every wallet call on its single "zw-wallet" executor.
+ *  - A zios_wallet* is not thread-safe: the caller runs every call on one serial queue.
  */
 #ifndef ZEPHYR_IOS_H
 #define ZEPHYR_IOS_H
@@ -27,10 +26,6 @@ typedef struct zios_wallet zios_wallet;
  * The app refuses to open wallets when ok is false. */
 char* zios_selftest(int verbose);
 
-/* Diagnostic of the keys-file round trip with a throwaway account (no user data): JSON of
- * equal / not equal per step. For tests only. */
-char* zios_diag_keys(void);
-
 const char* zios_version(void);
 
 void zios_free(char* s);
@@ -43,8 +38,7 @@ void zios_free_bytes(uint8_t* p, size_t len);
 void zios_configure_logging(const char* path, int console);
 void zios_set_log_level(int level);
 
-/* Creates a wallet from a zephyr-cpp monero_wallet_config JSON object, the same JSON that
- * zephyr-java's ZephyrWalletFull.createWallet passes to the core: path, password,
+/* Creates a wallet from a zephyr-cpp monero_wallet_config JSON object: path, password,
  * networkType (0 mainnet, 1 testnet, 2 stagenet), language, mnemonic, seedOffset,
  * primaryAddress, privateViewKey, privateSpendKey, restoreHeight, serverUri, ... */
 zios_wallet* zios_wallet_create(const char* config_json, char** err);
@@ -102,7 +96,7 @@ char* zios_wallet_tx_history(zios_wallet* w, char** err);
 
 char* zios_wallet_reserve_info(zios_wallet* w, char** err);
 
-/* Two-step send, as the Android plugin's prepareTxs / relayPrepared / discardPrepared.
+/* Two-step send.
  *
  * zios_wallet_prepare_txs builds and signs WITHOUT broadcasting and keeps the result inside the
  * handle (replacing anything prepared before). In: the page's JSON {accountIndex,
@@ -125,14 +119,6 @@ void zios_wallet_discard_prepared(zios_wallet* w);
 char* zios_wallet_rescan(zios_wallet* w, uint64_t height, char** err);
 
 int zios_validate_address(const char* address, int network_type, char** reason);
-
-/* Built-in Tor (zephyr_ios_tor.c), for .onion nodes. tor runs on its own thread for the rest of the
- * process; start is idempotent (0 = running, -1 with *err). */
-int zios_tor_start(const char* data_dir, char** err);
-int zios_tor_bootstrap(void);
-int zios_tor_socks_port(void);
-/* 0 never started, 1 running, 2 exited (*exit_code = tor_run_main's result). */
-int zios_tor_state(int* exit_code);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,4 @@
 'use strict';
-// Node TLS trust, the allowlist, the loopback ports and Tor routing.
 const test = require('node:test');
 const noLsof = !require('fs').existsSync(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof') && 'needs lsof';
 const assert = require('node:assert');
@@ -72,7 +71,7 @@ test('self-signed node: unknown key waits for approval, approved key works, chan
   await assert.rejects(g._tls(await rawTo(port), up), /doesn.t know/);
   assert.deepStrictEqual(Object.keys(g.pendingKeys()), ['localhost:' + port]);
   assert.strictEqual(g.pendingKeys()['localhost:' + port].spki, a.spki);
-  assert.throws(() => g.trustKey('localhost', port, b.spki), /not waiting/);   // only the key the node showed
+  assert.throws(() => g.trustKey('localhost', port, b.spki), /not waiting/);
   g.trustKey('localhost', port, a.spki);
   const ok = await g._tls(await rawTo(port), up);
   assert.strictEqual(ok.secure, 'pinned');
@@ -81,7 +80,7 @@ test('self-signed node: unknown key waits for approval, approved key works, chan
   const s2 = await serve(b, port);
   await assert.rejects(g._tls(await rawTo(port), up), /different key/);
   assert.strictEqual(g.pendingKeys()['localhost:' + port].changed, true);
-  g.trustKey('localhost', port, b.spki);                                         // re-trust after the warning
+  g.trustKey('localhost', port, b.spki);
   const ok2 = await g._tls(await rawTo(port), up);
   assert.strictEqual(ok2.secure, 'pinned');
   ok2.sock.destroy();

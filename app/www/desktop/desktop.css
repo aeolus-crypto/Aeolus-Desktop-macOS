@@ -138,11 +138,9 @@ input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shad
 #dsk-bio button{margin-top:18px;padding:10px 20px;border-radius:12px;border:1px solid var(--glass-edge);background:rgba(255,255,255,.06);color:var(--light);font:600 13px var(--font);cursor:pointer}
 @keyframes dsk-pulse{50%{transform:scale(1.07);box-shadow:0 0 40px rgba(124,92,252,.45)}}
 
-/* privacy cover while minimized */
 #dsk-cover{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;background:#05070f;font-size:28px;font-weight:800}
 #dsk-cover.on{display:flex}
 
-/* onboarding + lock screens: one frosted card in the middle of the window */
 #page-onboard,#page-setup-pin,#page-pin,#page-create,#page-import-seed{justify-content:center;align-items:center;padding:28px}
 #page-onboard>div,#page-setup-pin>div,#page-pin>div{flex:0 1 auto !important;width:100%;max-width:480px !important;margin:0 auto;border-radius:30px;
   background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02)) !important;border:1px solid var(--glass-edge);
@@ -181,7 +179,6 @@ input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shad
 #dsk-keyring p{font-size:13.5px;color:var(--muted);line-height:1.6;margin-bottom:10px}
 #dsk-keyring button{padding:11px 20px;border-radius:12px;border:0;background:linear-gradient(135deg,var(--aeo-violet),#5A3ED4);color:#fff;font:700 13px var(--font);cursor:pointer}
 
-/* setup: PIN first, passphrase as a link */
 #setup-mode-row [data-mode="pass"],#cp-mode-row [data-mode="pass"]{display:none}
 .dsk-alt{background:none;border:0;color:#b9a8ff;font:600 12.5px var(--font);cursor:pointer;padding:6px 10px;text-decoration:underline;text-underline-offset:3px}
 .dsk-alt:hover{color:#fff}
@@ -195,7 +192,6 @@ input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shad
 #dsk-bio-offer .row button{flex:1;height:44px;border-radius:13px;font:700 13px var(--font);cursor:pointer;border:1px solid var(--glass-edge);background:rgba(255,255,255,.05);color:var(--light)}
 #dsk-bio-offer .row button.p{border:0;background:linear-gradient(135deg,var(--aeo-violet),#5A3ED4);color:#fff}
 
-/* ===== new wallet seed screen: Minimal style ===== */
 #page-create.dsk-seed{flex-direction:column;justify-content:flex-start !important;align-items:stretch !important;padding:56px 110px 40px !important;overflow:hidden}
 #page-create.dsk-seed>*{max-width:none !important;width:auto !important;margin:0}
 .dsk-seed .ds-top{display:flex;align-items:center;gap:14px}
@@ -233,7 +229,6 @@ body.dsk-min{--m-line:rgba(255,255,255,.07);--m-mut:rgba(232,238,255,.5);--m-dim
 #page-onboard .m-logo{width:88px;height:88px;border-radius:22px;box-shadow:0 20px 60px rgba(124,92,252,.35)}
 #page-onboard .m-row{display:flex;gap:14px;margin-top:44px}
 .dsk-min .m-foot.c{position:absolute;bottom:40px;left:0;right:0;display:flex;justify-content:center;gap:10px;font-size:13px;color:var(--m-dim)}
-/* set PIN + unlock */
 .dsk-min .m-pin{padding:56px 110px 40px !important;justify-content:flex-start !important;align-items:stretch !important}
 .dsk-min .m-pin>*{max-width:none !important;width:auto !important}
 .dsk-min .m-pin>div:last-child{flex:1;background:none !important;padding:0 !important;gap:0 !important;justify-content:center !important}
@@ -411,7 +406,6 @@ body.dsk-min #page-setup-pin>div:last-child{flex:1 !important;display:flex !impo
 body.dsk-min #page-import-seed{flex-direction:column}
 body.dsk-min #page-import-seed>.scroll{flex:0 0 auto !important}
 body.dsk-min #page-import-seed .m-impfoot{margin-top:auto !important}
-/* shared header + footer bits (were only on the seed page) */
 .dsk-min .ds-top{display:flex;align-items:center;gap:14px}
 .dsk-min .ds-back{width:36px;height:36px;border-radius:10px;border:0;background:rgba(255,255,255,.05);color:var(--light);font-size:20px;line-height:1;cursor:pointer;padding:0}
 .dsk-min .ds-back:hover{background:rgba(255,255,255,.09)}
@@ -427,7 +421,6 @@ body.dsk-min #page-import-seed .m-impfoot{margin-top:auto !important}
 .dsk-min .m-inwords .sw{border:0 !important;border-bottom:1px solid rgba(255,255,255,.12) !important;box-shadow:none !important}
 .dsk-min .m-inwords .sw:focus-within{border-bottom-color:#7C5CFC !important}
 .dsk-min .m-import .pill{border-radius:8px !important;padding:7px 14px !important;font-size:13px !important}
-/* PIN pads: centered row */
 .dsk-min #page-pin .pg{grid-template-columns:repeat(11,38px) !important}
 .dsk-min #page-setup-pin .pg{grid-template-columns:repeat(11,38px) !important}
 body.dsk-min.dsk-nav #page-swap>.ph{padding:44px 64px 0 !important;margin:0 !important;max-width:none !important}
@@ -445,13 +438,11 @@ body.dsk-min.dsk-nav #page-swap>.ph{padding:44px 64px 0 !important;margin:0 !imp
 .dsk-min .m-pin .pd.on,.dsk-min .m-pin .pd.filled,.dsk-min .m-pin .pd.f{box-shadow:0 0 22px rgba(124,92,252,.7) !important}
 .dsk-min .m-typehint{margin-top:26px !important}
 .dsk-min #page-pin .m-typehint{text-align:center}
-/* passphrase: one wide text field instead of dots */
 .dsk-min .m-pin .dsk-pass.on{display:flex !important;flex-direction:column;align-items:stretch;width:min(520px,100%);margin-top:48px}
 .dsk-min #page-pin .dsk-pass.on{align-self:center}
 .dsk-min .m-pin .dsk-pass input{height:54px !important;font-size:18px !important;border-radius:14px !important;padding:0 18px !important;background:rgba(255,255,255,.05) !important;border:1px solid rgba(255,255,255,.12) !important;text-align:center}
 .dsk-min .m-pin .dsk-pass input:focus{border-color:#7C5CFC !important}
 .dsk-min .m-pin .dsk-pass button{height:48px;margin-top:12px;border-radius:14px}
-/* welcome: equal buttons, ticker line under them, no Tor chip before unlock */
 #page-onboard .m-row .m-lg{width:250px !important;padding:0 !important;justify-content:center}
 #page-onboard .m-tick{margin-top:30px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:13px;letter-spacing:.04em;color:var(--m-dim)}
 #page-onboard .m-tick i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.6;display:inline-block}
@@ -523,12 +514,10 @@ body.dsk-wp.dsk-min #dsk-actions button.on:first-child{background:rgba(255,255,2
 #dsk-s-dot.good{background:#3EEDBF !important;box-shadow:0 0 8px rgba(62,237,191,.6)}
 #dsk-s-dot.warn{background:#f5b942 !important;box-shadow:0 0 8px rgba(245,185,66,.6)}
 #dsk-s-dot.bad{background:#ff6b81 !important;box-shadow:0 0 8px rgba(255,107,129,.6)}
-/* ===== Settings round: keyboard-only PIN pages, seed + currency as full pages, node header, glass ===== */
 .dsk-min #seed-keypad,.dsk-min #chg-keypad,.dsk-min #sc-keypad{position:absolute !important;left:0;top:0;width:1px !important;height:1px !important;overflow:hidden !important;opacity:0 !important;pointer-events:none !important;margin:0 !important}
 .dsk-min #seed-pin-dots,.dsk-min #chg-dots,.dsk-min #sc-dots{gap:44px !important}
 .dsk-min #seed-pin-dots .pd,.dsk-min #chg-dots .pd,.dsk-min #sc-dots .pd{width:26px !important;height:26px !important}
 .dsk-min #page-seed-pin .label::after,.dsk-min #page-chg-pin .label::after{content:" \00b7  type it on your keyboard";color:var(--m-dim,#8a8aa0);font-weight:400}
-/* seed phrase + display currency: in the page, not a pop-up */
 .dsk-min #sh-seed.open,.dsk-min #sh-fiat.open{position:fixed !important;left:248px !important;top:40px !important;right:0 !important;bottom:0 !important;display:block !important;
   background:linear-gradient(160deg,#0b0d1c 0%,#06070f 70%) !important;backdrop-filter:none;z-index:300;overflow:auto}
 .dsk-min #sh-seed .sh,.dsk-min #sh-fiat .sh{position:static !important;transform:none !important;max-width:none !important;width:auto !important;max-height:none !important;

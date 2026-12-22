@@ -1,6 +1,4 @@
 // Run: JSDOM_DIR=<path to jsdom> node csp_strict_test.js <www/index.html> <strict index.html> <aeolus-handlers.js> <aeolus-app.js>
-// Behaviour test for csp_strict.py output: every compiled handler makes the same calls as the
-// original inline code, and the run-time dispatcher allows only the five page shapes.
 const fs = require('fs');
 const { JSDOM } = require(process.env.JSDOM_DIR || 'jsdom');
 

@@ -292,7 +292,7 @@ char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, 
       if (ds.Size() != 1) throw std::runtime_error("MAX sends to one address");
     }
 
-    // Rebuild the config from the fields the Android plugin accepts, and nothing else; never relay.
+    // Rebuild the config from known fields only; never relay.
     rapidjson::StringBuffer cb;
     Writer c(cb);
     c.StartObject();

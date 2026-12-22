@@ -1,20 +1,7 @@
 'use strict';
-// The wallet-file password, wrapped with the user's PIN or passphrase (audit finding 1, HIGH).
-//
-// Before: master key (keyring) -> vault.bin -> wallet password -> keys.bin. The keyring alone
-// opened the spend key. Now the wallet password is stored only wrapped:
-//
-//   stretched = scrypt(secret, salt, N=2^17, r=8, p=1, 32 bytes)
-//   kek       = HKDF-SHA256(ikm = stretched, salt = ksalt, info = "aeolus vault kek v1", 32 bytes)
-//   record    = { v: 1, n, salt, ksalt, iv, ct }   ct = AES-256-GCM(kek, password) || tag
-//
-// The record sits inside the sealed 'vault' store, so reading it needs the keyring AND opening it
-// needs the secret. ksalt is 32 random bytes that never leave the sealed store, so a stolen record
-// without the keyring can't be attacked either. With the keyring data, a 6-digit PIN can still be
-// brute-forced offline (scrypt 2^17 x 10^6); a passphrase is what makes that impractical.
-//
-// UnlockGuard is the native limiter for the unlock PIN (audit finding 2, MEDIUM): counted before
-// the check, kept in a sealed file, same schedule as the page, 10th wrong try wipes.
+// The wallet-file password is stored only wrapped with the PIN or passphrase, inside the sealed vault, so
+// opening it needs the Keychain and the secret. Someone with the Keychain data can still try every 6-digit PIN
+// offline; only a passphrase makes that impractical.
 
 const crypto = require('crypto');
 
@@ -30,7 +17,6 @@ function kek(secret, salt, ksalt, n) {
   return k;
 }
 
-/** Wraps password (Buffer) under secret. Returns a JSON-safe record. */
 function wrap(secret, password) {
   const salt = crypto.randomBytes(16), ksalt = crypto.randomBytes(32), iv = crypto.randomBytes(12);
   const k = kek(secret, salt, ksalt, N);
@@ -43,7 +29,6 @@ function wrap(secret, password) {
   } finally { k.fill(0); }
 }
 
-/** The password (Buffer) if secret is right, else null. */
 function unwrap(secret, rec) {
   if (!rec || rec.v !== 1) return null;
   const n = Number(rec.n);
@@ -63,6 +48,7 @@ function unwrap(secret, rec) {
   } finally { if (k) k.fill(0); }
 }
 
+// Tries are counted before the check, so killing the app never gives a free guess.
 const WIPE_AT = 10;
 const SCHEDULE = { 5: 30_000, 6: 120_000, 7: 600_000, 8: 3_600_000, 9: 21_600_000 };
 

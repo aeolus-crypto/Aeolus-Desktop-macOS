@@ -1,9 +1,5 @@
 // Test double for zephyr_ios.h: lets the engine's protocol layer (aeolus_engine_main.cpp) and its
 // process hardening be built and tested without the Zephyr core. Never shipped.
-//
-// It echoes what reached the "core", so tests can check what the boundary let through, and has a few
-// hooks: selftest probes the sandbox; validate_address "CRASH-SEGV"/"CRASH-ABORT"/"CRASH-THROW" crash
-// the keys thread; info reports the last config, password and node the core received.
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -12,12 +8,16 @@
 #include <thread>
 
 #include <errno.h>
-#include <sched.h>
-#include <sys/prctl.h>
-#include <sys/ptrace.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sched.h>
+#include <sys/prctl.h>
+#include <sys/ptrace.h>
+#else
+extern char** environ;
+#endif
 
 #include "zephyr_ios.h"
 
@@ -53,17 +53,16 @@ std::string b(bool v) { return v ? "true" : "false"; }
 extern "C" {
 
 char* zios_selftest(int) {
-  // Probes what the sandbox allows, from the keys thread (so seccomp's TSYNC/inheritance is covered).
+  // Runs on the keys thread, so it also shows that the sandbox covers threads.
+#if defined(__APPLE__)
+  const char* prog = "/usr/bin/true";
+#else
+  const char* prog = "/bin/true";
+#endif
   errno = 0;
-  char* argv[] = {(char*)"/bin/true", nullptr};
-  int ex = execve("/bin/true", argv, environ);
+  char* argv[] = {(char*)prog, nullptr};
+  int ex = execve(prog, argv, environ);
   int ex_errno = errno;
-  long pt = ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
-  int pt_errno = errno;
-  int us = unshare(CLONE_NEWUSER);
-  int us_errno = errno;
-  int pk = socket(AF_PACKET, SOCK_RAW, 0);
-  int pk_errno = errno;
   int in = socket(AF_INET, SOCK_STREAM, 0);
   if (in >= 0) close(in);
   bool thread_ok = false;
@@ -71,16 +70,23 @@ char* zios_selftest(int) {
   struct rlimit rl{};
   getrlimit(RLIMIT_CORE, &rl);
   std::string r = "{\"ok\":true,\"probe\":{\"execBlocked\":" + b(ex == -1 && ex_errno == EPERM) +
-                  ",\"ptraceBlocked\":" + b(pt == -1 && pt_errno == EPERM) +
-                  ",\"unshareBlocked\":" + b(us == -1 && us_errno == EPERM) +
-                  ",\"packetSocketBlocked\":" + b(pk == -1 && pk_errno == EAFNOSUPPORT) +
                   ",\"inetSocketAllowed\":" + b(in >= 0) + ",\"threadsWork\":" + b(thread_ok) +
-                  ",\"dumpable\":" + std::to_string(prctl(PR_GET_DUMPABLE)) +
                   ",\"coreSoft\":" + std::to_string((long long)rl.rlim_cur) +
-                  ",\"coreHard\":" + std::to_string((long long)rl.rlim_max) + "}}";
-  return dup(r);
+                  ",\"coreHard\":" + std::to_string((long long)rl.rlim_max);
+#if defined(__linux__)
+  long pt = ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
+  int pt_errno = errno;
+  int us = unshare(CLONE_NEWUSER);
+  int us_errno = errno;
+  int pk = socket(AF_PACKET, SOCK_RAW, 0);
+  int pk_errno = errno;
+  r += ",\"ptraceBlocked\":" + b(pt == -1 && pt_errno == EPERM) +
+       ",\"unshareBlocked\":" + b(us == -1 && us_errno == EPERM) +
+       ",\"packetSocketBlocked\":" + b(pk == -1 && pk_errno == EAFNOSUPPORT) +
+       ",\"dumpable\":" + std::to_string(prctl(PR_GET_DUMPABLE));
+#endif
+  return dup(r + "}}");
 }
-char* zios_diag_keys(void) { return dup("{}"); }
 const char* zios_version(void) { return "stub-1"; }
 void zios_free(char* s) {
   if (!s) return;
@@ -172,9 +178,4 @@ int zios_validate_address(const char* a, int, char** reason) {
   if (reason) *reason = dup("stub: invalid (" + std::to_string(std::strlen(a)) + " bytes)");
   return 0;
 }
-
-int zios_tor_start(const char*, char**) { return -1; }
-int zios_tor_bootstrap(void) { return -1; }
-int zios_tor_socks_port(void) { return 0; }
-int zios_tor_state(int*) { return 0; }
 }

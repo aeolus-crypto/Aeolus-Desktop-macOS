@@ -1,7 +1,4 @@
 'use strict';
-// macOS platform layer. seal/unseal use Electron safeStorage, whose key is a login Keychain item that
-// only this app's code signature may read without asking.
-//
 // Touch ID stays off: a hardware-bound key needs an Apple team ID, which an ad-hoc signed app doesn't
 // have, and a plain yes/no Touch ID prompt would protect nothing.
 

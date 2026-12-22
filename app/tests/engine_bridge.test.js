@@ -32,7 +32,6 @@ process.stdin.on('data', (d) => {
   return f;
 }
 
-
 test('engine.js: unknown methods and non-object params never reach the engine', async () => {
   const e = new Engine('/nonexistent/aeolus-engine');
   await assert.rejects(e.call('__proto__'), /Unknown engine method/);
@@ -117,7 +116,6 @@ test('engine.js: keys-thread calls time out; stop() kills an engine that ignores
   assert.ok(x.signal === 'SIGKILL' || x.code === 0, JSON.stringify(x));
 });
 
-
 const ROOT = path.join(__dirname, '..', '..');
 let STUB = null;
 let skipWhy = false;
@@ -133,22 +131,25 @@ const etest = (name, fn) => test('engine: ' + name, { skip: skipWhy }, fn);
 etest('reports its sandbox and passes the self-test; core dumps and debugger attach are off', async () => {
   const e = new Engine(STUB);
   await e.start();
-  assert.deepStrictEqual(e.sandbox, { dumpable: false, coreLimitZero: true, crashHandler: true, noNewPrivs: true, seccomp: true });
-  const pid = e.proc.pid;
-  const limits = fs.readFileSync(`/proc/${pid}/limits`, 'utf8');
-  assert.match(limits, /Max core file size\s+0\s+0\s/);
-  const st = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
-  assert.match(st, /NoNewPrivs:\s+1/);
-  assert.match(st, /Seccomp:\s+2/);
-  if (process.getuid() !== 0) {
-    // a non-dumpable process's /proc files belong to root, so same-user programs can't read its memory
-    assert.strictEqual(fs.statSync(`/proc/${pid}/mem`).uid, 0);
+  const linux = process.platform === 'linux';
+  assert.deepStrictEqual(e.sandbox, { dumpable: false, coreLimitZero: true, crashHandler: true, noNewPrivs: linux, seccomp: linux, ...(linux ? {} : { seatbelt: true }) });
+  if (linux) {
+    const pid = e.proc.pid;
+    const limits = fs.readFileSync(`/proc/${pid}/limits`, 'utf8');
+    assert.match(limits, /Max core file size\s+0\s+0\s/);
+    const st = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+    assert.match(st, /NoNewPrivs:\s+1/);
+    assert.match(st, /Seccomp:\s+2/);
+    if (process.getuid() !== 0) {
+      // a non-dumpable process's /proc files belong to root, so same-user programs can't read its memory
+      assert.strictEqual(fs.statSync(`/proc/${pid}/mem`).uid, 0);
+    }
   }
   const r = await e.call('selftest');
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(r.probe, {
-    execBlocked: true, ptraceBlocked: true, unshareBlocked: true, packetSocketBlocked: true,
-    inetSocketAllowed: true, threadsWork: true, dumpable: 0, coreSoft: 0, coreHard: 0,
+    execBlocked: true, inetSocketAllowed: true, threadsWork: true, coreSoft: 0, coreHard: 0,
+    ...(linux ? { ptraceBlocked: true, unshareBlocked: true, packetSocketBlocked: true, dumpable: 0 } : {}),
   });
   e.stop();
 });
@@ -179,7 +180,6 @@ etest('refuses malformed parameters before they reach the core', async () => {
     [{ password: 'p\u0000x' }, 'config.password'],
   ]) await bad('create', { config: JSON.stringify(cfg) }, f);
   await bad('create', { config: 'not json' }, 'config');
-  // base64 must be canonical
   for (const keys of ['QUJD=A==', 'QUJ', 'QU*D', 'QUJD\n', '']) await bad('open_data', { password: 'p', keys, cache: '' }, 'keys');
   await bad('open_data', { password: 'p', keys: 'QUI=', cache: 'QUJ=' }, 'cache');
   e.stop();
@@ -266,7 +266,6 @@ etest('an oversized request line is skipped and the engine keeps serving', async
   e.stop();
 });
 
-
 test('wallet.js: prepareTxs only sends a JSON object of at most 64 KiB to the engine', async () => {
   const { WalletPlugin } = require('../src/main/wallet');
   const { EventEmitter } = require('events');
@@ -277,7 +276,7 @@ test('wallet.js: prepareTxs only sends a JSON object of at most 64 KiB to the en
   const dir = tmp();
   const w = new WalletPlugin({
     engine, gateway: { localBase: async () => '' }, tor: null, auth: { disarm() {}, consume() { return false; } },
-    vault: { get: () => null, set() {}, delete() {} }, dataDir: dir, emit: () => {}, log: () => {}, onPayment: () => {},
+    vault: { get: () => null, set() {}, delete() {} }, dataDir: dir, emit: () => {}, log: () => {},
   });
   w._unlocked = true;
   w.open = true;
@@ -301,7 +300,6 @@ etest('deeply nested JSON from the page gets a clean error, never a crash', asyn
   // depth inside strings doesn't count; 64 levels is fine
   assert.strictEqual((await e.call('prepare_txs', { json: '{"x":"[[[[[[[[[[[[' + '['.repeat(1000) + '"}', sweep: 0 })).fee, '1');
   assert.strictEqual((await e.call('prepare_txs', { json: '{"a":' + '['.repeat(63) + ']'.repeat(63) + '}', sweep: 0 })).fee, '1');
-  // the request line itself is parsed iteratively: a deep top-level line is dropped, not a crash
   e.proc.stdin.write('{"id":77,"m":"version","p":' + '['.repeat(1000000) + '\n');
   assert.deepStrictEqual(await e.call('version'), { version: 'stub-1' });
   assert.strictEqual(exits.length, 0);

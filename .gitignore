@@ -1,21 +1,15 @@
 # build output and dependencies
-node_modules/
+node_modules
 app/build/
 app/dist/
-app/resources/bin/
 app/resources/bin-mac/
 engine/build*/
-!engine/build.sh
 zephyr-engine/work/
 macos/work/
-macos/build/
 *.dmg
 *.pkg
 *.app/
 *.dSYM/
-*.AppImage
-*.deb
-*.exe
 *.zip
 *.tar.gz
 .DS_Store

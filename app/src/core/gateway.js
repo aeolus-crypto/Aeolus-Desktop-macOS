@@ -1,21 +1,6 @@
 'use strict';
-// The node gateway: the ONE way the app reaches a node. For each node it opens a local port on
-// 127.0.0.1; the wallet engine and the UI's node requests talk plain HTTP to that loopback port, and
-// the gateway carries the bytes to the node encrypted:
-//
-//   clearnet node   TLS 1.2+ to the node's TLS port (nodes.upstream), certificate checked against
-//                   the Mozilla roots. Trust follows nodes.trustPolicy(host):
-//                     'ca'         a valid CA chain for the host name, or nothing. Never pinned.
-//                     'ca-or-pin'  a valid CA chain, a key shipped in nodes.PINS, or a key the user
-//                                  approved by fingerprint (trustKey). Nothing is learned silently:
-//                                  an unknown or changed key is refused and held in pendingKeys()
-//                                  until the user approves it (or forgets the old one).
-//   onion node      through Tor (the onion service protocol encrypts end to end).
-//   Tor mode 'all'  clearnet nodes too go through Tor, and TLS runs inside the Tor stream.
-//
-// Nothing is ever sent to a node in clear, and the page cannot reach any host that is not on the
-// allowlist (no redirects are followed; responses are size-capped). The local ports only serve the
-// app and the wallet engine (core/loopback.js), and a route change (Tor mode) cuts every open link.
+// The only way the app reaches a node: a loopback port per node, carried over verified TLS or Tor.
+// Nothing goes to a node in clear, and only hosts on the allowlist (nodes.js) can be reached.
 
 const net = require('net');
 const tls = require('tls');
@@ -29,7 +14,7 @@ const loopback = require('./loopback');
 const LIMITS = {
   idleMs: 180_000,
   dripWindowMs: 20_000,
-  dripMinBytes: 512,             //   dripWindows windows in a row while bytes keep coming: cut
+  dripMinBytes: 512,
   dripWindows: 6,
   maxReplyBytes: 512 * 1024 * 1024,
 };
@@ -41,7 +26,7 @@ class Gateway {
     tor, pins, getTorMode, log = () => {},
     allowedPids = null,
     limits = {},
-    autoTrust = false,                        // true: accept and remember any node key without asking
+    autoTrust = false,   // for 'ca-or-pin' nodes: accept and remember any key, also a changed one, without asking
     trustPolicy = nodes.trustPolicy, shippedPins = nodes.shippedPins, peerAllowed = loopback.peerAllowed,
   }) {
     this.autoTrust = !!autoTrust;
@@ -54,25 +39,21 @@ class Gateway {
     this.trustPolicy = trustPolicy;
     this.shippedPins = shippedPins;
     this.peerAllowed = peerAllowed;
-    this.servers = new Map();       // key -> { server, port, conns: Set<socket> }
-    this.status = new Map();        // host -> { secure: 'ca' | 'pinned' | 'onion' | 'failed', via: 'tor' | 'direct', at }
-    this.pending = new Map();       // 'host:port' -> { spki, changed, at }: keys waiting for the user
+    this.servers = new Map();
+    this.status = new Map();
+    this.pending = new Map();
   }
 
-  /** The user-approved key for host:port (approvals made before v1.0.1's 'pin:' entries are ignored:
-   *  those were learned on first use without asking). */
   _approved(host, port) {
     try { return this.pins.get('trusted:' + fp(host, port)) || null; } catch (_) { return null; }
   }
 
-  /** Keys that a node presented and that wait for the user's decision. */
   pendingKeys() {
     const o = {};
     for (const [k, v] of this.pending) o[k] = { spki: v.spki, changed: v.changed, at: v.at };
     return o;
   }
 
-  /** The user approves exactly the key the node presented (shown to them as its fingerprint). */
   trustKey(host, port, spki) {
     const k = fp(host, port);
     if (this.trustPolicy(host) !== 'ca-or-pin') throw new Error(host + ' must have a valid certificate; its key can\u2019t be trusted by hand.');
@@ -84,7 +65,6 @@ class Gateway {
     return { ok: true };
   }
 
-  /** Re-trust: forget the approved key for host:port (the next key asks again). */
   forgetKey(host, port) {
     const k = fp(host, port);
     try { this.pins.remove('trusted:' + k); } catch (_) {}
@@ -126,7 +106,6 @@ class Gateway {
         clearTimeout(timer);
         const cert = t.getPeerCertificate();
         if (!cert || !cert.raw) { t.destroy(); return reject(new Error('node sent no certificate')); }
-        // SHA-256 of the DER SubjectPublicKeyInfo (the standard pin; scripts/node_pins.sh prints the same)
         let spki;
         try {
           spki = crypto.createHash('sha256')
@@ -143,7 +122,7 @@ class Gateway {
         if (this.shippedPins(up.host, up.port).includes(spki)) return resolve({ sock: t, secure: 'pinned' });
         const approved = this._approved(up.host, up.port);
         if (approved && approved === spki) return resolve({ sock: t, secure: 'pinned' });
-        if (this.autoTrust) {   // app setting: no manual approval, remember the node's current key and connect
+        if (this.autoTrust) {
           try { this.pins.set('trusted:' + k, spki); } catch (_) {}
           this.log((approved ? 'key changed, re-trusted ' : 'trusted on first use ') + k + ' ' + spki);
           return resolve({ sock: t, secure: 'pinned' });
@@ -296,7 +275,6 @@ class Gateway {
   }
 }
 
-// What the app runs with: long blocks and slow nodes pass; dead, trickling or flooding links are cut.
 const SYNC_LIMITS = { idleMs: 300_000, dripMinBytes: 256, dripWindows: 30, maxReplyBytes: 1024 * 1024 * 1024 };
 
 module.exports = { Gateway, LIMITS, SYNC_LIMITS };

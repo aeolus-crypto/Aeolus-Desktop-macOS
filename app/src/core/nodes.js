@@ -1,11 +1,5 @@
 'use strict';
-// The only nodes the app talks to: the page's BUILTIN_NODES (keep in sync with index.html,
-// iOS NodeAllowlist.swift and the Android plugin's NODE_HOSTS).
-//
-// Every link to a node is encrypted:
-//  - a .onion node is reached through Tor (end-to-end encrypted by the onion service protocol);
-//  - every other node is reached over TLS, also when the page asks for its plain-http address:
-//    the gateway upgrades it to the node's TLS port (TLS_PORTS) and never sends a byte in clear.
+// The only nodes the app talks to. Keep in sync with BUILTIN_NODES in www/index.html.
 
 const ONION = 'aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd.onion';
 
@@ -23,14 +17,10 @@ const TLS_PORTS = {
   'nodes.hashvault.pro': { 17767: 17767 },
 };
 
-// The onion node's only port: the gateway refuses any other port on it.
 const ONION_PORTS = new Set([17767]);
 
-// How each clearnet node's TLS certificate is trusted. Nothing is ever learned silently:
-//   'ca'         a valid CA chain for the host name, nothing else. Never pinned on first use, so a
-//                network attacker can't get a self-signed key accepted on a first connection.
-//   'ca-or-pin'  a valid CA chain, or a key listed in PINS, or a key the user approved by its
-//                fingerprint (gateway.trustKey). An unknown key is refused and held for approval.
+// 'ca': a valid certificate for the host name, nothing else, so a first connection can't be intercepted.
+// 'ca-or-pin': also a shipped or remembered key. main.js turns autoTrust on, so those nodes connect without approval.
 const TRUST = {
   'node.lateo.dev': 'ca',
   'remote-node.zephyrprotocol.com': 'ca-or-pin',
@@ -47,15 +37,12 @@ const PINS = {
 
 const HOSTS = new Set([...Object.keys(TLS_PORTS), ONION]);
 
-/** 'ca' | 'ca-or-pin' for a clearnet node host ('ca' for anything not listed). */
 function trustPolicy(host) { return TRUST[String(host || '').toLowerCase()] || 'ca'; }
 
-/** The shipped keys for host:port (empty when none). */
 function shippedPins(host, port) { return (PINS[String(host).toLowerCase() + ':' + Number(port)] || []).slice(); }
 
 function isOnion(host) { return /\.onion$/i.test(String(host || '')); }
 
-/** Parses and checks a node URL. Throws unless it is http(s) to an allowed host without user info. */
 function check(url) {
   let u;
   try { u = new URL(String(url)); } catch (_) { throw new Error('bad url'); }

@@ -1,13 +1,9 @@
 'use strict';
-// Electron shell guards that don't belong to any one window (audit §6 and §8).
-//
-//  - Release builds refuse debugging switches. The Electron fuses (package.json build.electronFuses)
-//    already turn off --inspect, NODE_OPTIONS and ELECTRON_RUN_AS_NODE; Chromium's remote debugging
-//    (the DevTools protocol on a port or pipe) has no fuse and would let any local program drive the
-//    unlocked page and its bridge.
-//  - Every renderer is sandboxed, whatever a window asks for.
-//  - Any web contents other than the wallet window (there should be none) gets no popups, no
-//    webviews and no navigation off app://aeolus/.
+// The Electron fuses turn off --inspect, NODE_OPTIONS and ELECTRON_RUN_AS_NODE, but remote debugging has no
+// fuse and would let any local program drive the unlocked page, so release builds refuse those switches.
+
+const path = require('path');
+const { pathToFileURL } = require('url');
 
 const SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins',
   'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid', 'debug', 'debug-brk', 'js-flags'];
@@ -33,4 +29,18 @@ function install(app) {
   });
 }
 
-module.exports = { install, debugSwitchesGiven };
+// The file URL for an app://aeolus/ address, or null. A backslash is refused because file URLs read it as a
+// slash, so "..\\" would climb out of the page's folder.
+function pageFile(www, address) {
+  let rel;
+  try {
+    const u = new URL(address);
+    if (u.host !== 'aeolus') return null;
+    rel = decodeURIComponent(u.pathname);
+  } catch (_) { return null; }
+  if (/[\\\0]/.test(rel)) return null;
+  const file = path.join(www, rel === '/' ? 'index.html' : rel);
+  return file.startsWith(www + path.sep) ? pathToFileURL(file).href : null;
+}
+
+module.exports = { install, pageFile, debugSwitchesGiven };

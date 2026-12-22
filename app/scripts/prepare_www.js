@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Builds build/www from www/: the shared wallet page under a strict CSP (scripts/csp_strict.py:
-// no inline script, no inline handlers), plus the desktop layer (www/desktop/).
 'use strict';
 const fs = require('fs');
 const path = require('path');

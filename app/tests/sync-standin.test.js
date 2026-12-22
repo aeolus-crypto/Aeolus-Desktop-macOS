@@ -1,6 +1,4 @@
 'use strict';
-// Stand-in node sync: the engine (a child process) syncs through the gateway with the real
-// per-process check and the shipped limits; a program outside our process tree is refused.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
@@ -19,7 +17,7 @@ async function setup(pids) {
     x.write('HTTP/1.1 200 OK\r\nContent-Length: ' + BIG + '\r\n\r\n');
     const chunk = Buffer.alloc(1 << 20); let sent = 0;
     const go = () => { while (sent < BIG) { sent += chunk.length; if (!x.write(chunk)) return x.once('drain', go); } x.end(); };
-    setTimeout(go, 1500);   // a slow node thinking before it answers
+    setTimeout(go, 1500);
   }); });
   await new Promise((r) => node.listen(0, '127.0.0.1', r));
   const g = new Gateway({ tor: null, pins: store(), getTorMode: () => 'off', limits: SYNC_LIMITS, allowedPids: pids });

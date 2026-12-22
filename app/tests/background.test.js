@@ -1,5 +1,4 @@
 'use strict';
-// Background sync while locked, payment alerts and auto-lock (src/main/background.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const { BackgroundSync, PaymentAlerts, AutoLock } = require('../src/main/background');
@@ -101,7 +100,7 @@ test('the stored list holds no txids, and without the session key nothing is sto
   const raw = JSON.stringify(store._d());
   assert.ok(store._d().seen.length === 1 && store._d().own.length === 1);
   assert.ok(!raw.includes('deadbeef01') && !raw.includes('cafebabe02'), 'only HMACs on disk');
-  const other = alerts({ store, secret: Buffer.from('another-wallet') });   // different key: no match
+  const other = alerts({ store, secret: Buffer.from('another-wallet') });
   other.a.onEvent(recv('deadbeef01', 5)); await sleep(30);
   assert.deepStrictEqual(other.shown, [1]);
   const bare = memStore();
@@ -122,7 +121,7 @@ test('several payments at once give one alert', async () => {
 
 test('change from our own send is not a payment', async () => {
   const { a, shown } = alerts();
-  a.onEvent(recv('send1', 50));                          // change output of our send...
+  a.onEvent(recv('send1', 50));
   a.onEvent({ type: 'outputSpent', txid: 'send1', height: 50 });
   a.markOwn(['send2']);
   a.onEvent(recv('send2', 51));
@@ -137,7 +136,7 @@ test('no alerts during a restore, a rescan or a long catch-up', async () => {
   a.onEvent(prog(1000, 100, 1000));
   assert.strictEqual(a.restoring, false);
   await a.during(async () => { a.onEvent(recv('old2', 900)); });
-  a.onEvent(prog(2000, 1100, 3000)); a.onEvent(recv('old3', 1500));  // > 720 blocks behind
+  a.onEvent(prog(2000, 1100, 3000)); a.onEvent(recv('old3', 1500));
   await sleep(30);
   assert.deepStrictEqual(shown, []);
   a.quiet = 0;
@@ -170,7 +169,7 @@ test('auto-lock after the idle time, not before, and never when set to off', () 
   assert.strictEqual(al.check(), false);
   al.request('screen locked');
   assert.deepStrictEqual(why, ['idle 5 min', 'screen locked']);
-  al.request('suspend');   // already locked: no second lock
+  al.request('suspend');
   assert.strictEqual(why.length, 2);
   al.stop();
 });

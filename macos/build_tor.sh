@@ -3,12 +3,13 @@
 #   macos/build_tor.sh [arm64|x86_64 ...]     default: both
 # On a Mac this needs only the Xcode command line tools. On Linux, set ZIG to a zig binary
 # (0.14 or newer) to cross-compile; ZIG="python3 -m ziglang" works too.
-#   MACOSX_DEPLOYMENT_TARGET   oldest macOS to support, default MACOS_MIN
+#   MACOS_MIN   oldest macOS to support, default 13.0
+#   BIN_NAME    output folder under app/resources/bin-mac, default the architecture
 # Output: app/resources/bin-mac/<arm64|x64>/tor and BUILDINFO-tor. tor is linked only against macOS system libraries.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/macos/deps.env"
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-$MACOS_MIN}" LC_ALL=C TZ=UTC
+export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN" LC_ALL=C TZ=UTC
 SRC="$ROOT/macos/work/sources"
 NP="$(getconf _NPROCESSORS_ONLN)"
 mkdir -p "$SRC"
@@ -99,7 +100,7 @@ build() {  # <arm64|x86_64>
       --enable-static-zlib --with-zlib-dir="$P" &&
     make -j"$NP" src/app/tor LDFLAGS="$STRIP_AT_LINK") > "$B/log" 2>&1 || fail "$B/log"
 
-  OUT="$ROOT/app/resources/bin-mac/$ARCH"
+  OUT="$ROOT/app/resources/bin-mac/${BIN_NAME:-$ARCH}"
   mkdir -p "$OUT"
   if [ "$(uname -s)" = Darwin ]; then
     strip "$B/tor/src/app/tor"

@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
-# Places the pinned upstream sources under work/ and applies the patch layers:
-#
-#   work/zephyr      ZephyrProtocol/zephyr at ZEPHYR_SHA, with its submodules
-#   work/zephyr-cpp  ZephyrProtocol/zephyr-cpp at ZEPHYR_CPP_SHA (its own zephyr submodule is
-#                    not used; the engine build points at work/zephyr)
-#
-# Patch layers, in order:
-#   1. patches/backports/   only with ZIOS_BACKPORTS=1 (zephyr/ and zephyr-cpp/ subfolders): the zephyr-backports security fixes
-#                           (optional)
-#   2. patches/ios/         always: the minimal iOS build patches (zephyr/, zephyr-cpp/)
-# Each layer touches different files, so they apply in either order and stay independent.
+# Fetches the pinned upstream sources into work/ and applies the patches: patches/backports/ (security
+# fixes, only with ZIOS_BACKPORTS=1), then patches/ios/ (build fixes, always).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"

@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 class Tor {
   constructor({ binary, dataDir, log = () => {}, onChange = () => {} }) {
     this.binary = binary;
-    this.onChange = onChange;     // (status, socksPort) whenever either changes: re-route the page
+    this.onChange = onChange;
     this._last = 'OFF:0';
     this.dataDir = dataDir;
     this.log = log;

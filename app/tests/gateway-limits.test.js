@@ -1,5 +1,4 @@
 'use strict';
-// Fuzz findings 4 and 6: a node that stalls, trickles or floods must not hang or bloat the engine link.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
