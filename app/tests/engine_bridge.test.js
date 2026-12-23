@@ -237,13 +237,14 @@ etest('ids the shell never uses are ignored; a non-finite sync progress is not s
 
 etest('a crash exits at once without a core file, and the next call starts a fresh engine', async () => {
   const cwd = process.cwd();
-  for (const [addr, sig] of [['CRASH-SEGV', 11], ['CRASH-ABORT', 6], ['CRASH-STACK', 11]]) {
+  // macOS can report a stack overflow as SIGBUS (10).
+  for (const [addr, sigs] of [['CRASH-SEGV', [11]], ['CRASH-ABORT', [6]], ['CRASH-STACK', [10, 11]]]) {
     const logs = [];
     const e = new Engine(STUB, { log: (s) => logs.push(s) });
     const exited = new Promise((res) => e.once('exit', res));
     await assert.rejects(e.call('validate_address', { address: addr }), /stopped/);
     const x = await exited;
-    assert.strictEqual(x.code, 128 + sig, addr);
+    assert.ok(sigs.includes(x.code - 128), addr + ' exited ' + x.code);
     assert.strictEqual(x.crashed, true);
     assert.ok(logs.some((l) => /fatal signal .*without a dump/.test(l)), logs.join('\n'));
     assert.deepStrictEqual(await e.call('version'), { version: 'stub-1' });
