@@ -43,7 +43,7 @@ jobs:
           TZ=UTC git archive --format=zip --prefix=Aeolus-Wallet-macOS-v1.1/ -o "files/$zip" "$BUILT_FROM"
           cd files
           sha256sum "$zip" | tee "$zip.sha256" >> SHA256SUMS
-          { cat ../.github/release-notes-v1.1.md; echo '```'; cat SHA256SUMS; echo '```'; } > ../notes.md
+          { cat ../.github/release-notes-v1.1.md; echo '```'; cat SHA256SUMS; echo '```'; cat ../.github/release-notes-v1.1-tip.md; } > ../notes.md
           rm SHA256SUMS
           test "$(ls | wc -l)" = 8
           ls -l
