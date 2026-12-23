@@ -7,13 +7,12 @@
 namespace engine_sandbox {
 
 struct Status {
-  bool dumpable_off = false;   // no debugger can attach
+  bool dumpable_off = false;
   bool core_limit_zero = false;
-  bool crash_handler = false;  // fatal signals exit at once, without a dump or a message with data
-  bool seatbelt = false;       // running programs is refused
+  bool crash_handler = false;
+  bool seatbelt = false;
 };
 
-// Step 1, first thing in main(): dumps off, crash handler, inherited fds closed, SIGPIPE ignored.
 void harden_process(Status& s);
 
 void lock_down(Status& s);
@@ -22,7 +21,6 @@ void lock_down(Status& s);
 // overflow on that thread still reaches the crash handler.
 void enter_thread();
 
-// JSON object for the ready event.
 std::string to_json(const Status& s);
 
-}  // namespace engine_sandbox
+}

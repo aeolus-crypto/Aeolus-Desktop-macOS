@@ -1331,7 +1331,6 @@ function save(){
     try{ if(W.transactions && W.transactions.length) localStorage.setItem(_TXBAK_KEY, JSON.stringify(W.transactions)); }catch(e){}
   }catch(e){
     console.warn('[SAVE] ERROR:', e.message);
-    // Storage full? Free the debug logs (largest, least important) and retry once.
     try{
       localStorage.removeItem(_debugLogKey); localStorage.removeItem(_sendSessionKey);
       localStorage.setItem(SK, JSON.stringify({
@@ -2691,7 +2690,6 @@ function _raceNodeUrls(candidates){
     });
   });
 }
-// HTTP nodes only when every HTTPS node fails.
 async function failoverNode(){
   if(!autoConnect) return false;
   const gen=_syncGen;
@@ -2781,7 +2779,6 @@ async function selectAndSaveNode(url, idx) {
     if (ping) ping.textContent = 'offline';
     if (statusEl) { statusEl.textContent = '❌ ' + (result.err || 'Node offline'); statusEl.style.color = 'var(--coral)'; }
     toast('Node unreachable: ' + (result.err || 'offline'), 4000);
-    // The generation bump above made any running sync stale: follow it with a fresh one.
     if(!_locked && W.wallet){ startSyncUI(); doBlockchainSync().finally(stopSyncUI); }
   }
 }
@@ -3052,7 +3049,6 @@ function _wHandleBalancesChanged(d){
     _wTxNet[txKey] = (_wTxNet[txKey]||0) + delta;
     var net = _wTxNet[txKey];
     if(_wTxHandledOpt[txKey]){
-      // Already matched to a send made here; that row has the exact amount.
       return;
     }
     if(net < -0.000001){
@@ -3429,7 +3425,6 @@ async function doBlockchainSync(){
   return _activeSyncPromise;
 }
 
-// Catches cut-off pastes and wrong-coin addresses.
 function isValidZephyrAddress(a){
   return /^ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}$/.test(a);
 }
@@ -4716,7 +4711,6 @@ function expandTx(row){
   var tid = row.getAttribute('data-txid');
   if(tid){ if(open) _expandedTxids[tid]=1; else delete _expandedTxids[tid]; }
 }
-// Reads the escaped data-txid from the row; the inline handler never holds blockchain data.
 function copyTxidFromRow(e){
   e.stopPropagation();
   var row = e.target.closest('.tr');

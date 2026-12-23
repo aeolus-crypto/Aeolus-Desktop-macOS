@@ -93,7 +93,6 @@ void write_line(const std::string& s) {
   }
 }
 
-// Same, and wipes the line afterwards.
 void write_secret_line(std::string& s) {
   write_line(s);
   wipe(s);
@@ -240,7 +239,6 @@ bool as_int(const Val& v, int64_t& out) {
   return false;
 }
 
-// Checks p against the method's fields; throws BadRequest naming the field (never its value).
 void check_params(const Method& m, const Val& p) {
   if (!p.IsObject()) throw BadRequest("p");
   for (auto it = p.MemberBegin(); it != p.MemberEnd(); ++it) {
@@ -372,7 +370,6 @@ struct Fail : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
-// Takes a string the engine returned (wiped and freed).
 std::string take(char* p) {
   std::string s = p ? p : "";
   zios_free(p);
@@ -438,10 +435,8 @@ void close_wallet() {
   zios_wallet_close(w, 0, nullptr);
 }
 
-// Each returns the JSON text of its result (wiped by the caller after it is written).
 
 std::string m_keys(const Val& p) {
-  // A throwaway wallet to derive the address and keys of a new or restored seed; never saved.
   bool restore = field(p, "phrase") != nullptr;
   size_t plen = 0;
   const char* phrase = sval(p, "phrase", &plen);

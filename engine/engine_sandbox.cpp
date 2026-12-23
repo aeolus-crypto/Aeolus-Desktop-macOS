@@ -117,4 +117,4 @@ std::string to_json(const Status& s) {
          ",\"crashHandler\":" + b(s.crash_handler) + ",\"seatbelt\":" + b(s.seatbelt) + "}";
 }
 
-}  // namespace engine_sandbox
+}

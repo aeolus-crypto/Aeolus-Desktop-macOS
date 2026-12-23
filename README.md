@@ -52,6 +52,13 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
    cd aeolus-desktop-macos
    ```
 
+   If you have the source zip instead, unzip it in your home folder, go into the unzipped folder with `cd`,
+   and remove the download mark so macOS lets the scripts run:
+
+   ```sh
+   xattr -dr com.apple.quarantine .
+   ```
+
 4. In the same Terminal window, make CMake available and check the tools. Each line should print a version,
    and Node.js must be 22.12 or newer.
 
