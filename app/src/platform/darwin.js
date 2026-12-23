@@ -1,6 +1,4 @@
 'use strict';
-// Touch ID stays off: a hardware-bound key needs an Apple team ID, which an ad-hoc signed app doesn't
-// have, and a plain yes/no Touch ID prompt would protect nothing.
 
 const fs = require('fs');
 const path = require('path');
@@ -25,12 +23,6 @@ function create({ app, safeStorage, resourcesBin }) {
     },
 
     unseal(blob) { return Buffer.from(safeStorage.decryptString(Buffer.from(blob)), 'base64'); },
-
-    biometric: {
-      async refresh() { return false; },
-      available() { return false; },
-      async verify() { return 'unavailable'; },
-    },
   };
   return platform;
 }

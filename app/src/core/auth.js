@@ -7,14 +7,11 @@ const rule = require('./pinrule');
 
 const N = 1 << 17, R = 8, P = 1, MAXMEM = 512 * 1024 * 1024;
 const WINDOW_MS = 180_000;
-const BIO_GRANT_MS = 60_000;
 
 class NativeAuth {
-  constructor(store, biometric) {
+  constructor(store) {
     this.s = store;
-    this.bioEnabled = biometric;
     this.authUntil = 0;
-    this.bioGrantUntil = 0;
   }
 
   static kdf(secret, pepper, salt, n) {
@@ -68,8 +65,8 @@ class NativeAuth {
     if (l) return { ok: false, reason: 'locked', retryMs: l };
     if (!rule.valid(secret)) return { ok: false, reason: 'invalid' };
     // A new secret must not be trivially guessable (111111, 123456, ...): it also wraps the wallet
-    // file. Re-enrolling the current secret (secret === oldSecret, first unlock after an update)
-    // is allowed, so an older wallet with such a PIN still gets its file key wrapped.
+    // file. Re-enrolling the current secret is allowed, so a wallet that has such a PIN still gets its
+    // file key wrapped.
     if (rule.weak(secret) && secret !== oldSecret) return { ok: false, reason: 'weak' };
     if (this.enrolled) {
       if (!rule.valid(oldSecret) || !this._check(oldSecret)) {
@@ -104,27 +101,13 @@ class NativeAuth {
     return lm ? { ok: false, reason: 'locked', retryMs: lm } : { ok: false, reason: 'wrong' };
   }
 
-  /** Called by the shell only after a verified fingerprint prompt opened for "Confirm send". */
-  armBioGrant() { this.bioGrantUntil = Date.now() + BIO_GRANT_MS; }
-
-  authorizeBio() {
-    const granted = Date.now() < this.bioGrantUntil;
-    this.bioGrantUntil = 0;
-    const l = this._lockedFor();
-    if (l) return { ok: false, reason: 'locked', retryMs: l };
-    if (!this.enrolled) return { ok: false, reason: 'enroll' };
-    if (!granted || !this.bioEnabled()) return { ok: false, reason: 'bio' };
-    this.authUntil = Date.now() + WINDOW_MS;
-    return { ok: true };
-  }
-
   consume() {
     const ok = Date.now() < this.authUntil;
     this.authUntil = 0;
     return ok;
   }
 
-  disarm() { this.authUntil = 0; this.bioGrantUntil = 0; }
+  disarm() { this.authUntil = 0; }
 
   clear() { this.s.clear(); this.disarm(); }
 }

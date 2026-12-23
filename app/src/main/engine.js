@@ -12,7 +12,7 @@ const METHODS = new Set([
 ]);
 const EVENT_TYPES = new Set(['progress', 'balancesChanged', 'outputReceived', 'outputSpent']);
 const TIMEOUTS = { selftest: 120_000, version: 30_000, keys: 60_000, validate_address: 30_000, stop_syncing: 30_000 };
-const MAX_REQUEST = 48 * 1024 * 1024;
+const MAX_REQUEST = 64 * 1024 * 1024;
 const MAX_REPLY = 64 * 1024 * 1024;
 const STOP_GRACE_MS = 5000;
 

@@ -130,22 +130,6 @@ zios_wallet* zios_wallet_create(const char* config_json, char** err) {
   });
 }
 
-zios_wallet* zios_wallet_open(const char* path, const char* password, int network_type, char** err) {
-  return guarded(err, static_cast<zios_wallet*>(nullptr), [&]() -> zios_wallet* {
-    if (network_type < 0 || network_type > 2) throw std::runtime_error("invalid network type");
-    monero_wallet_full* w = monero_wallet_full::open_wallet(path ? path : "", password ? password : "",
-                                                       static_cast<monero_network_type>(network_type));
-    { zios_wallet* h = new zios_wallet(); h->w = w; return h; }
-  });
-}
-
-char* zios_wallet_primary_address(zios_wallet* w, char** err) {
-  return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
-    if (!w || !w->w) throw std::runtime_error("wallet is closed");
-    return dup(w->w->get_primary_address());
-  });
-}
-
 char* zios_wallet_mnemonic(zios_wallet* w, char** err) {
   return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
     if (!w || !w->w) throw std::runtime_error("wallet is closed");

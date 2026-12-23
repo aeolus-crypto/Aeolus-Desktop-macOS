@@ -35,9 +35,9 @@
 
 namespace {
 
-constexpr size_t kMaxLine = 48u << 20;
+constexpr size_t kMaxLine = 64u << 20;
 constexpr size_t kMaxKeysB64 = 1u << 20;        // keys file, base64
-constexpr size_t kMaxCacheB64 = 46u << 20;
+constexpr size_t kMaxCacheB64 = 62u << 20;
 constexpr size_t kMaxPassword = 1024;
 constexpr size_t kMaxPhrase = 1024;
 constexpr size_t kMaxAddress = 256;
@@ -741,11 +741,7 @@ int main() {
   engine_sandbox::Status sandbox;
   engine_sandbox::harden_process(sandbox);
 
-  if (const char* lp = std::getenv("AEOLUS_ENGINE_LOG")) {
-    zios_configure_logging(lp, 0);
-  } else {
-    zios_configure_logging(nullptr, 0);
-  }
+  zios_configure_logging(nullptr, 0);
   zios_set_log_level(0);
 
   engine_sandbox::lock_down(sandbox);

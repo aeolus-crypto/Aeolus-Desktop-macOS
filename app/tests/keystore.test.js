@@ -44,7 +44,7 @@ function make(dir) {
   const web = new SealedStore(sealer, 'web');
   const engine = new FakeEngine();
   const w = new WalletPlugin({
-    engine, gateway: { localBase: async () => '' }, tor: null, auth: new NativeAuth(authStore, () => false),
+    engine, gateway: { localBase: async () => '' }, tor: null, auth: new NativeAuth(authStore),
     vault, dataDir: dir, emit: () => {}, log: () => {}, sealer, page: web, stores: [authStore, vault, web],
   });
   return { w, engine, vault, sealer, web };
@@ -144,9 +144,6 @@ test('lock keeps the wallet syncing but blocks sends and drops cached secrets', 
   assert.ok((await s.w.sync()).ok, 'sync still runs while locked');
   await assert.rejects(s.w.prepareTxs({}), /locked/);
   assert.strictEqual(s.w.authorizeSend({ pin: PIN }).reason, 'locked-app');
-  assert.ok(s.w.bioUnlock(), 'fingerprint may unlock after a PIN this run');
-  const fresh = make(dir);
-  assert.ok(!fresh.w.bioUnlock(), 'but not before the first PIN of a run');
 });
 
 test('session password is zeroed on quit and on wipe', async () => {
@@ -352,13 +349,13 @@ test('deleting removes copies left by a crash; a failed rebuild keeps the wallet
 test('a wallet the engine would refuse to open again is not saved over the good copy', async () => {
   const cpp = fs.readFileSync(path.join(__dirname, '..', '..', 'engine', 'aeolus_engine_main.cpp'), 'utf8');
   assert.match(cpp, /kMaxKeysB64 = 1u << 20;/);
-  assert.match(cpp, /kMaxCacheB64 = 46u << 20;/);
+  assert.match(cpp, /kMaxCacheB64 = 62u << 20;/);
   const { w, engine } = await setUpWallet(tmp());
   await w.unlock({ pin: PIN });
   await w.openWallet({ config: { mnemonic: 'seed words' } });
   const good = fs.readFileSync(w.cacheFile);
   const call = engine.call;
-  engine.call = async function (m, p) { return m === 'get_data' ? { keys: 'AAAA', cache: 'A'.repeat((46 << 20) + 4) } : call.call(this, m, p); };
+  engine.call = async function (m, p) { return m === 'get_data' ? { keys: 'AAAA', cache: 'A'.repeat((62 << 20) + 4) } : call.call(this, m, p); };
   await w.closeWallet();
   assert.deepStrictEqual(fs.readFileSync(w.cacheFile), good);
 });

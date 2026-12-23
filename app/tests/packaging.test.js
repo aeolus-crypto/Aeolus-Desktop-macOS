@@ -49,7 +49,7 @@ test('ad-hoc signature with the hardened runtime and only the needed entitlement
   }
 });
 
-test('the Keychain is required and Touch ID reports unavailable', async () => {
+test('the Keychain is required', () => {
   const make = (ok) => require('../src/platform/darwin').create({
     app: { getPath: () => '/tmp/a' }, resourcesBin: '/nonexistent',
     safeStorage: { isEncryptionAvailable: () => ok, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString() },
@@ -59,8 +59,6 @@ test('the Keychain is required and Touch ID reports unavailable', async () => {
   const p = make(true);
   assert.deepStrictEqual(p.unseal(p.seal(Buffer.from([0, 255, 7]))), Buffer.from([0, 255, 7]));
   assert.strictEqual(p.torBinary(), null);
-  assert.strictEqual(p.biometric.available(), false);
-  assert.strictEqual(await p.biometric.verify(), 'unavailable');
 });
 
 test('electron-builder at 26.18+ with the tar fix', () => {

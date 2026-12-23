@@ -47,7 +47,7 @@ test('sealed store: encrypted at rest, bound to its name, survives reload', () =
 });
 
 test('native send auth: enroll, authorize once, limiter', () => {
-  const a = new NativeAuth(new SealedStore(new Sealer(tmp(), fakePlatform), 'auth'), () => false);
+  const a = new NativeAuth(new SealedStore(new Sealer(tmp(), fakePlatform), 'auth'));
   assert.strictEqual(a.enroll('1234', '').reason, 'invalid');
   assert.ok(a.enroll('blue-Horse7', '').ok);
   assert.ok(a.authorize('blue-Horse7').ok);
@@ -58,7 +58,6 @@ test('native send auth: enroll, authorize once, limiter', () => {
   assert.strictEqual(r.reason, 'locked');
   assert.ok(r.retryMs >= 29_000);
   assert.strictEqual(a.authorize('blue-Horse7').reason, 'locked', 'even the right secret waits out the lock');
-  assert.strictEqual(a.authorizeBio().reason, 'locked');
 });
 
 test('gateway TLS: a self-signed node needs approval (no first-use pinning), refuses a changed key', async () => {

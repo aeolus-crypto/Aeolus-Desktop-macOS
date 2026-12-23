@@ -11,13 +11,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#if defined(__linux__)
-#include <sched.h>
-#include <sys/prctl.h>
-#include <sys/ptrace.h>
-#else
 extern char** environ;
-#endif
 
 #include "zephyr_ios.h"
 
@@ -73,18 +67,6 @@ char* zios_selftest(int) {
                   ",\"inetSocketAllowed\":" + b(in >= 0) + ",\"threadsWork\":" + b(thread_ok) +
                   ",\"coreSoft\":" + std::to_string((long long)rl.rlim_cur) +
                   ",\"coreHard\":" + std::to_string((long long)rl.rlim_max);
-#if defined(__linux__)
-  long pt = ptrace(PTRACE_TRACEME, 0, nullptr, nullptr);
-  int pt_errno = errno;
-  int us = unshare(CLONE_NEWUSER);
-  int us_errno = errno;
-  int pk = socket(AF_PACKET, SOCK_RAW, 0);
-  int pk_errno = errno;
-  r += ",\"ptraceBlocked\":" + b(pt == -1 && pt_errno == EPERM) +
-       ",\"unshareBlocked\":" + b(us == -1 && us_errno == EPERM) +
-       ",\"packetSocketBlocked\":" + b(pk == -1 && pk_errno == EAFNOSUPPORT) +
-       ",\"dumpable\":" + std::to_string(prctl(PR_GET_DUMPABLE));
-#endif
   return dup(r + "}}");
 }
 const char* zios_version(void) { return "stub-1"; }
@@ -107,10 +89,6 @@ zios_wallet* zios_wallet_create(const char* cfg, char** err) {
   w->cfg = cfg;
   return w;
 }
-zios_wallet* zios_wallet_open(const char*, const char*, int, char** err) {
-  if (err) *err = dup("not in stub");
-  return nullptr;
-}
 zios_wallet* zios_wallet_open_data(const char* pw, int, const uint8_t* k, size_t kl, const uint8_t* c, size_t cl, char**) {
   auto* w = new zios_wallet;
   w->pw = pw;
@@ -128,7 +106,6 @@ int zios_wallet_get_data(zios_wallet* w, const char* pw, uint8_t** k, size_t* kl
   std::memcpy(*c, w->cache.data(), *cl);
   return 0;
 }
-char* zios_wallet_primary_address(zios_wallet*, char**) { return dup("ZEPHYRstubaddress"); }
 char* zios_wallet_mnemonic(zios_wallet*, char**) { return dup("abandon \"quoted\" words\\ stub"); }
 int zios_wallet_close(zios_wallet* w, int, char**) { delete w; return 0; }
 int zios_wallet_set_listener(zios_wallet* w, const zios_listener* l, char**) {

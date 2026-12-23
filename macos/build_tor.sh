@@ -102,7 +102,9 @@ build() {  # <arm64|x86_64>
   echo "== $ARCH: tor $TOR_VERSION"
   unpack "$TOR_FILE" "$B/tor"
   # --disable-system-torrc: never read /usr/local/etc/tor, which Homebrew users can write to.
-  (cd "$B/tor" && ac_cv_func_readpassphrase=no ./configure "${CROSS[@]}" --prefix=/usr/local --disable-system-torrc --disable-tool-name-check \
+  # zig's macOS headers lack readpassphrase; tor then uses its own copy.
+  [ "$(uname -s)" = Darwin ] || export ac_cv_func_readpassphrase=no
+  (cd "$B/tor" && ./configure "${CROSS[@]}" --prefix=/usr/local --disable-system-torrc --disable-tool-name-check \
       --disable-asciidoc --disable-manpage --disable-html-manual --disable-unittests --disable-systemd \
       --disable-lzma --disable-zstd --disable-module-relay --disable-module-dirauth --disable-dependency-tracking \
       --enable-static-openssl --with-openssl-dir="$P" --enable-static-libevent --with-libevent-dir="$P" \

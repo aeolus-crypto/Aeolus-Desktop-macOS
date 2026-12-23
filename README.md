@@ -1,41 +1,71 @@
-# Aeolus Wallet Desktop (macOS)
+# Aeolus Wallet Desktop (macOS), beta
 
 A non-custodial Zephyr wallet for Macs: PIN or passphrase unlock, encrypted storage backed by the
 macOS Keychain, a fixed list of nodes over TLS, and optional Tor.
 
+This is beta software. Write down your seed phrase and keep it safe before you put funds in the wallet.
+
 ## Which build do I need?
 
-Open the Apple menu > About This Mac. "Chip: Apple M…" is Apple Silicon. "Processor: Intel" is Intel.
+Open the Apple menu > About This Mac. "Chip: Apple M…" is Apple Silicon. "Processor: … Intel …" is Intel.
 
-| Your Mac | macOS | Run this |
-|---|---|---|
-| **Apple Silicon** (M1 and newer) | 13 or later | `./build-apple-silicon.sh` |
-| **Intel** | 13 or later | `./build-intel.sh` |
-| **Intel, macOS 12 only** | 12 | `./build-intel-macos12.sh` |
+| Your Mac | macOS | Build | Run this |
+|---|---|---|---|
+| **Apple Silicon** (M1 and newer) | 13 or later | `apple-silicon` | `./build-apple-silicon.sh` |
+| **Intel** | 13 or later | `intel` | `./build-intel.sh` |
+| **Intel, macOS 12 only** | 12 | `intel-macos12` | `./build-intel-macos12.sh` |
 
 Use the macOS 12 build only on a Mac that can't update to macOS 13. It needs an older Electron
-(version 43), whose security updates end around January 5, 2027. macOS 11 and older are not supported.
+(version 43), whose security updates are due to end on January 5, 2027. macOS 11 and older are not supported.
 
 ## Build it
 
-1. Install Apple's command line tools: `xcode-select --install`
-2. Install the build tools. On Apple Silicon, with [Homebrew](https://brew.sh):
+The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rough estimate).
+
+1. Open Terminal and install Apple's command line tools. You don't need the full Xcode.
 
    ```sh
-   brew install cmake pkgconf node@22
-   export PATH="$(brew --prefix node@22)/bin:$PATH"
+   xcode-select --install
    ```
 
-   On Intel, Homebrew no longer makes ready-built packages and would compile Node.js itself, which is slow
-   and can fail. Install [Node.js 22](https://nodejs.org/en/download) (the macOS x64 installer) and
-   [CMake](https://cmake.org/download/) (drag it to Applications) from their own sites, then:
+   Click Install and wait for it to finish. If it says the tools are already installed, go on. If you have
+   upgraded macOS since installing them, check Software Update for a newer version.
+
+2. Install the build tools:
+
+   - [Node.js 22](https://nodejs.org/en/download): choose v22 and the macOS installer (`.pkg`).
+   - [CMake](https://cmake.org/download/): get the macOS universal `.dmg` and drag CMake to Applications.
+   - pkgconf: install [Homebrew](https://brew.sh), follow the "Next steps" it prints, then run:
 
    ```sh
    brew install pkgconf
-   export PATH="/Applications/CMake.app/Contents/bin:$PATH"
    ```
-3. Put this folder at a path without spaces, open Terminal in it and run the script for your Mac.
-   The first build compiles everything from source and takes a while.
+
+   Homebrew no longer supports Intel Macs, or macOS 14 and older. It may still work there, with
+   warnings, and it compiles pkgconf on your Mac. pkgconf is a small package.
+
+3. Download the source and go into its folder. The folder's full path must not contain spaces.
+
+   ```sh
+   cd ~
+   git clone https://github.com/aeolus-crypto/aeolus-desktop-macos.git
+   cd aeolus-desktop-macos
+   ```
+
+4. In the same Terminal window, make CMake available and check the tools. Each line should print a version,
+   and Node.js must be 22.12 or newer.
+
+   ```sh
+   export PATH="/Applications/CMake.app/Contents/bin:$PATH"
+   node --version
+   cmake --version
+   pkg-config --version
+   ```
+
+   The `export` line lasts until you close the window. Run it again in a new one.
+
+5. Run the script for your Mac from the table above. The first build needs an internet connection and
+   compiles everything from source, which can take a long time. Later builds reuse part of that work.
 
 The DMG is saved in its own folder, with the Mac it is for in its name:
 
@@ -49,11 +79,43 @@ An Apple Silicon Mac can make all three. To test the Intel engine there too, ins
 Next to each DMG is a `.sha256` file. To check a DMG, open Terminal in the folder that holds both and run
 `shasum -a 256 -c *.sha256`.
 
+## Build it on GitHub
+
+The workflow `.github/workflows/macos.yml` also builds all three DMGs, on GitHub's own Macs.
+
+1. On the repository's GitHub page, open Actions > macOS app > Run workflow. This needs write access to
+   the repository.
+2. When the run has finished, open it and download your build under Artifacts, for example
+   `aeolus-wallet-intel`. You must be signed in to GitHub. By default, GitHub deletes these files after 90 days.
+3. Unzip it. The DMG and its `.sha256` file are inside, in `app/dist`.
+
+Use files only from a run with a green check mark. A failed run can leave files too.
+
 ## Open it
 
-Open the DMG and drag Aeolus Wallet to Applications. The app is not notarized by Apple, so if macOS
-blocks the first launch, choose Open Anyway in System Settings > Privacy & Security. macOS may ask for
-your login password so the app can use its Keychain item, and asks again after you install a new build.
+Open the DMG and drag Aeolus Wallet to Applications. The app is not notarized by Apple, so macOS blocks a
+downloaded copy the first time. A copy you built on the same Mac normally opens without this.
+
+Only continue if you trust where the DMG came from. Try to open the app once, close the warning, then:
+
+- **macOS 13 or later:** open System Settings > Privacy & Security, scroll down to Security and click Open
+  Anyway. Confirm, and enter your password if asked. The button is there for about an hour after you try
+  to open the app.
+- **macOS 12:** open System Preferences > Security & Privacy > General and click Open Anyway.
+
+On macOS 14 and older you can instead Control-click the app, choose Open, then click Open. macOS 15 removed
+that shortcut.
+
+If Open Anyway doesn't appear, this Terminal command removes the download mark that triggers the block, for
+this app only:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Aeolus Wallet.app"
+```
+
+macOS may ask for your login password so the app can use its Keychain item. Always Allow stops it asking
+again for that build. It can ask again after you install a new one, because the app has no Apple developer
+signature.
 
 Touch ID is off, because it needs a paid Apple Developer account.
 
@@ -66,4 +128,4 @@ Touch ID is off, because it needs a paid Apple Developer account.
 | `zephyr-engine/` | Pinned Zephyr sources and patches |
 | `macos/` | Build scripts for the engine, Tor and the app |
 
-Run the tests with `cd app && npm ci && npm test`.
+The build scripts run the app's tests. To run them on their own: `cd app && npm ci && npm test`.

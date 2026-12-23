@@ -288,12 +288,12 @@
         try { cpUpdSub(); } catch (e) {}
       }
     };
-    var bioShow = _scBioShow;
-    _scBioShow = function () {
+    var authShow = _scAuthShow;
+    _scAuthShow = function () {
       // Enter after the PIN must not press the Send button again.
       if (document.activeElement) document.activeElement.blur();
       passUi(true);
-      return bioShow.apply(this, arguments);
+      return authShow.apply(this, arguments);
     };
     var cpSub = cpUpdSub;
     cpUpdSub = function () { if (_pinMode() === PASS) { var e = $('cp-sub'); if (e) e.textContent = 'Passphrase \u00b7 click to change'; } else cpSub(); };
@@ -380,7 +380,7 @@
       '<div class="seg"><button data-m="off">Off</button><button data-m="onion">Onion node</button><button data-m="all">All traffic</button></div></div>' +
       '<div id="dsk-nodekeys"></div>' +
       '<div class="row"><div><div style="font-weight:600">Key storage</div><div class="sub" id="dsk-key-sub">—</div></div><span id="dsk-key-st">—</span></div>' +
-      '<div class="row"><div><div style="font-weight:600">Version</div><div class="sub" id="dsk-eng-sub">Zephyr v2.3.0 wallet engine</div></div><span>Aeolus Wallet v1.0</span></div>' +
+      '<div class="row"><div><div style="font-weight:600">Version</div><div class="sub">Zephyr v2.3.0 wallet engine</div></div><span>Aeolus Wallet v1.0</span></div>' +
       '<div class="row" id="dsk-run-bg"><div><div style="font-weight:600">Keep running when closed</div><div class="sub">Closing the window hides Aeolus to the menu bar so it keeps syncing. Quit from the menu bar icon, with Cmd+Q or below.</div></div>' +
       '<div class="seg"><button data-p="run_in_bg" data-v="0">Off</button><button data-p="run_in_bg" data-v="1">On</button></div></div>' +
       '<div class="row" id="dsk-lock-idle"><div><div style="font-weight:600">Auto-lock</div><div class="sub">Lock after this long without using the wallet. It also locks when your screen locks or the computer sleeps.</div></div>' +
@@ -472,7 +472,6 @@
     setInterval(reportLock, 2000);
     reportLock();
   }
-  // Nothing is trusted here until the user compares the fingerprint and approves.
   var _seenKeys = {};
   async function nodeKeys() {
     var box = $('dsk-nodekeys');

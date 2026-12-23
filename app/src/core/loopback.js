@@ -52,4 +52,4 @@ async function peerAllowed(sock, getPids, { list = listSockets, waits = WAITS } 
   return false;
 }
 
-module.exports = { peerAllowed, ownsSocket };
+module.exports = { peerAllowed };

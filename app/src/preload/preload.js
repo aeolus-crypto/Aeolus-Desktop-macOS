@@ -9,7 +9,7 @@ const METHODS = [
   'enrollSendPin', 'authorizeSend', 'prepareTxs', 'relayPrepared', 'discardPrepared', 'rescanWallet',
   'closeWallet', 'wipe', 'holdSecrets', 'httpPost', 'torStart', 'torStatus',
   'startBackgroundSync', 'stopBackgroundSync', 'setPaymentAlerts', 'getBgLog',
-  'unlock', 'lock', 'isUnlocked',
+  'unlock', 'lock',
 ];
 
 const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a).catch((e) => {
@@ -35,32 +35,18 @@ const SecureStorage = {
 };
 
 contextBridge.exposeInMainWorld('Capacitor', {
-  isNativePlatform: () => true,
-  getPlatform: () => 'electron',
   Plugins: { ZephyrWallet, SecureStorage },
 });
-
-let bio = { available: false, enabled: false };
-try { bio = ipcRenderer.sendSync('bio-state-sync') || bio; } catch (_) {}
-ipcRenderer.on('bio-state', (_e, s) => { bio = s; window.dispatchEvent(new Event('aeolus-bio')); });
 
 const sh = (cmd, arg) => call('shell', cmd, arg);
 
 contextBridge.exposeInMainWorld('Android', {
-  __aeolus: true,
-  isBiometricAvailable: () => !!bio.available,
-  isBiometricEnabled: () => !!(bio.available && bio.enabled),
-  setBiometricEnabled: (on) => { sh('setBiometricEnabled', !!on); },
-  showBiometricPrompt: (p) => { sh('showBiometricPrompt', p === 'send' ? 'send' : 'unlock'); },
-  sendBioSupported: () => !!bio.available,
   copySensitive: (t, kind) => { if (!t) return false; sh('copySensitive', { text: String(t), kind: kind === 'seed' ? 'seed' : 'addr' }); return true; },
   clearWalletCache: () => sh('clearWalletCache'),
   emailDebugLog: (t) => { sh('emailDebugLog', String(t || '')); return true; },
-  updateBalances: () => {}, updateSyncStatus: () => {}, updateTransactions: () => {},
 });
-contextBridge.exposeInMainWorld('AndroidSettings', { openAppSettings: () => {} });
 
-const desktopListeners = { privacy: new Set(), 'win-state': new Set(), 'bio-prompt': new Set(), 'lock-now': new Set(), 'win-focus': new Set() };
+const desktopListeners = { privacy: new Set(), 'win-state': new Set(), 'lock-now': new Set(), 'win-focus': new Set() };
 for (const ch of Object.keys(desktopListeners)) {
   ipcRenderer.on(ch, (_e, v) => desktopListeners[ch].forEach((f) => { try { f(v); } catch (_) {} }));
 }

@@ -218,7 +218,7 @@
     }
     return orig.apply(this, a);
   });
-  wrap('_scBioShow', function (orig, a) {
+  wrap('_scAuthShow', function (orig, a) {
     var r = orig.apply(this, a);
     var box = $('sc-addr'), addr = _sendPending && _sendPending.addr;
     if (!addr || !box) return r;

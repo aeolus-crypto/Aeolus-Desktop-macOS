@@ -51,9 +51,8 @@ function setUp() {
   const settings = new SealedStore(sealer, 'settings');
   const sget = (k) => { try { return settings.get(k); } catch (_) { return null; } };
   const keyringOk = platform.secureBackend() === 'keychain';
-  const biometricOn = () => sget('bio_enabled') === true && platform.biometric.available();
   const authStore = new SealedStore(sealer, 'auth');
-  const auth = new NativeAuth(authStore, biometricOn);
+  const auth = new NativeAuth(authStore);
   const tor = new Tor({ binary: platform.torBinary(), dataDir: platform.paths.tor, log, onChange: () => { if (ctx) applyProxy(); } });
   // Default 'off': Tor only runs when the user turns it on in Settings.
   try { if (sget('tor_default_v2') !== true) { settings.set('tor_mode', 'off'); settings.set('tor_default_v2', true); } } catch (_) {}
@@ -82,7 +81,6 @@ function setUp() {
   try { wallet.restoreHeld(); } catch (e) { log('restore after a PIN change: ' + e.message); }
   ctx = { sget, platform, sealer, secure, settings, auth, tor, gateway, engine, wallet, torMode };
   if (keyringOk && torMode() === 'all') tor.start();
-  platform.biometric.refresh().then(pushBio);
   setUpBackground(sget, sealer, engine, wallet);
 }
 
@@ -233,13 +231,8 @@ const ZW_METHODS = {
   closeWallet: (w) => w.closeWallet(),
   wipe: () => wipeAll(),
   holdSecrets: async (w, a) => w.holdSecrets(['pin8', 'pass'].includes(a.pinMode) ? a.pinMode : 'pin'),
-  unlock: async (w, a) => {
-    const r = await w.unlock(a);
-    if (r && r.reason === 'wiped') pushBio();
-    return r;
-  },
+  unlock: (w, a) => w.unlock(a),
   lock: (w) => w.lock(),
-  isUnlocked: async (w) => w.isUnlocked(),
   httpPost: (w, a) => w.httpPost(a),
   torStart: (w) => { if (ctx.torMode() === 'off') throw new Error('Tor is off. Turn it on in Settings → Tor.'); return w.torStart(); },
   torStatus: (w) => w.torStatus(),
@@ -274,43 +267,9 @@ ipcMain.handle('ss', async (e, op, key, value) => {
   throw new Error('bad op');
 });
 
-function bioState() {
-  const a = ctx.platform.biometric.available();
-  return { available: a, enabled: a && ctx.sget('bio_enabled') === true };
-}
-function pushBio() { if (win && !win.isDestroyed()) win.webContents.send('bio-state', bioState()); }
-
-ipcMain.on('bio-state-sync', (e) => { e.returnValue = fromOurPage(e) ? bioState() : { available: false, enabled: false }; });
-
 ipcMain.handle('shell', async (e, cmd, arg) => {
   if (!fromOurPage(e)) throw new Error('denied');
   switch (cmd) {
-    case 'setBiometricEnabled': {
-      if (arg) {
-        if (!ctx.wallet.unlocked) return bioState();
-        const r = await ctx.platform.biometric.verify('Turn on fingerprint unlock', win.getNativeWindowHandle());
-        ctx.settings.set('bio_enabled', r === 'ok');
-      } else ctx.settings.set('bio_enabled', false);
-      pushBio();
-      return bioState();
-    }
-    case 'showBiometricPrompt': {
-      const send = arg === 'send';
-      // A finger can't open the wrapped wallet key: after a restart the PIN is needed once.
-      if (!send && !ctx.wallet.sessionReady) {
-        win.webContents.executeJavaScript("try{window._onBioResult(false,'pin_required')}catch(e){}");
-        return 'pin_required';
-      }
-      win.webContents.send('bio-prompt', { open: true, send });
-      let r;
-      try { r = await ctx.platform.biometric.verify(send ? 'Confirm send' : 'Unlock Aeolus Wallet', win.getNativeWindowHandle()); }
-      finally { win.webContents.send('bio-prompt', { open: false }); }
-      if (r === 'ok' && send) ctx.auth.armBioGrant();
-      if (r === 'ok' && !send && !ctx.wallet.bioUnlock()) r = 'pin_required';
-      const reason = r === 'cancelled' ? (send ? 'cancel' : null) : r === 'invalidated' ? 'invalidated' : r === 'pin_required' ? 'pin_required' : null;
-      win.webContents.executeJavaScript('try{window._onBioResult(' + (r === 'ok') + (reason ? ",'" + reason + "'" : '') + ')}catch(e){}');
-      return r;
-    }
     case 'copySensitive': return copySensitive(arg);
     case 'clipClear': clearSensitiveClipboard(); return true;
     case 'clearSeedClipboard': {
@@ -432,8 +391,6 @@ async function wipeAll() {
   ctx.secure.clear();
   const closed = ctx.wallet.wipe();
   ctx.alerts.clear();
-  ctx.settings.set('bio_enabled', false);
-  pushBio();
   await closed;
   return { ok: true };
 }

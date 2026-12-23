@@ -60,3 +60,13 @@ test('a start height above the chain tip is refused', async () => {
   ctx._askTip = async () => { throw new Error('offline'); };
   assert.equal(await ctx._heightTooHigh(1001), '');
 });
+
+test('thousands commas typed key by key keep their value', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fnSrc('cleanAmountStr') + fnSrc('_typedAmt') + fnSrc('amtClean'), ctx);
+  for (const [typed, want] of [['1,234.56', '1234.56'], ['1,234,567', '1234567'], ['1.234,56', '1234.56'], ['1,5', '1.5'], ['0,5', '0.5'], ['1.5', '1.5']]) {
+    const el = { value: '' };
+    for (const c of typed) { el.value += c; ctx.amtClean(el, 6); }
+    assert.equal(el.value, want, typed);
+  }
+});

@@ -14,7 +14,7 @@
   --accent:#7C5CFC;--accent2:#5A3ED4;--accent-glow:rgba(124,92,252,0.25);
   --coral:#FF5370;--light:#E8EEFF;--fg:#E8EEFF;--muted:rgba(232,238,255,0.45);
   --dim:rgba(232,238,255,0.09);--dim2:rgba(232,238,255,0.04);
-  --green:#3EEDBF;--yellow:#FFD166;--cyan:#38BDF8;
+  --green:#3EEDBF;--yellow:#FFD166;
   --border:rgba(232,238,255,0.08);--border2:rgba(232,238,255,0.14);
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI','Roboto','Helvetica Neue',sans-serif;--mono:'SF Mono','Fira Code','Consolas','Courier New',monospace;
   --radius:20px;--rsm:14px;
@@ -102,7 +102,6 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(-
 input::placeholder,textarea::placeholder{color:var(--muted)}
 textarea{resize:none;line-height:1.65}
 
-:root{--nav-h:56px}
 
 .ph{padding:52px 24px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
 .bb{width:38px;height:38px;border-radius:12px;background:var(--dim);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.15s}
@@ -384,7 +383,6 @@ textarea{resize:none;line-height:1.65}
       <button class="pk" onclick="pp('7')">7</button><button class="pk" onclick="pp('8')">8</button><button class="pk" onclick="pp('9')">9</button>
       <button class="pk" style="visibility:hidden"></button><button class="pk" onclick="pp('0')">0</button><button class="pk pkd" onclick="ppd()">⌫</button>
     </div>
-    <button id="bio-btn" onclick="_bioAttemptedThisLock=false;tryBiometric()" style="visibility:hidden;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px;font-family:var(--font)">Use Fingerprint</button>
   </div>
 </div>
 
@@ -548,7 +546,7 @@ textarea{resize:none;line-height:1.65}
     </div>
     <div class="si2" onclick="showRescanOptions()">
       <div class="sii" style="background:rgba(99,72,255,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></div>
-      <div style="flex:1"><div style="font-size:15px;font-weight:600">Rescan Wallet</div><div style="font-size:12px;color:var(--muted);margin-top:2px" id="rescan-sub">Scan from a specific block</div></div>
+      <div style="flex:1"><div style="font-size:15px;font-weight:600">Rescan Wallet</div><div style="font-size:12px;color:var(--muted);margin-top:2px">Scan from a specific block</div></div>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
     <div id="rescan-panel" style="display:none;background:var(--dim2);border:1px solid var(--border);border-radius:var(--rsm);padding:16px;margin-bottom:4px">
@@ -569,11 +567,6 @@ textarea{resize:none;line-height:1.65}
       <div class="sii"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>
       <div style="flex:1"><div style="font-size:15px;font-weight:600">Copy Address</div><div id="addr-short" style="font-size:10px;color:var(--muted);margin-top:2px;font-family:var(--mono)">—</div></div>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-    </div>
-    <div class="si2" id="bio-row" style="display:none" onclick="toggleBio()">
-      <div class="sii"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-      <div style="flex:1"><div style="font-size:15px;font-weight:600">Fingerprint Unlock</div><div id="bio-row-sub" style="font-size:12px;color:var(--muted);margin-top:2px">Loading...</div></div>
-      <div id="bio-row-dot" style="width:36px;height:20px;border-radius:10px;background:var(--dim);position:relative;transition:.3s;flex-shrink:0"><div id="bio-row-knob" style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;transition:.3s"></div></div>
     </div>
     <div class="si2" onclick="openFiatPicker()">
       <div class="sii" style="background:rgba(251,191,36,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
@@ -734,10 +727,10 @@ textarea{resize:none;line-height:1.65}
   <div class="sh" style="position:relative">
     <button class="shx" onclick="abClose()">✕</button>
     <div class="shdl"></div>
-    <h2 id="ab-title" style="margin-bottom:6px">Address Book</h2>
+    <h2 style="margin-bottom:6px">Address Book</h2>
     <div id="ab-hint" style="font-size:12px;color:var(--muted);margin-bottom:14px">Click a contact to use it.</div>
     <div id="ab-list"></div>
-    <div id="ab-form" style="margin-top:18px;background:var(--dim2);border:1px solid var(--border);border-radius:var(--rsm);padding:16px">
+    <div style="margin-top:18px;background:var(--dim2);border:1px solid var(--border);border-radius:var(--rsm);padding:16px">
       <div class="label" style="margin-bottom:8px">Add contact</div>
       <input id="ab-name" type="text" maxlength="24" autocomplete="off" placeholder="Name" style="margin-bottom:10px">
       <div style="position:relative;margin-bottom:12px">
@@ -797,8 +790,6 @@ textarea{resize:none;line-height:1.65}
       <div class="pd" id="scd0"></div><div class="pd" id="scd1"></div><div class="pd" id="scd2"></div><div class="pd" id="scd3"></div>
       <div class="pd" id="scd4"></div><div class="pd" id="scd5"></div><div class="pd" id="scd6"></div><div class="pd" id="scd7"></div>
     </div>
-    <button id="sc-bio" class="btn btn-s" style="display:none;width:100%;margin:0 0 10px;align-items:center;justify-content:center;gap:8px" onclick="scFingerprint()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11c0 3-.5 5.5-1.5 7.5"/><path d="M8.5 7.5A5 5 0 0 1 17 11c0 2.5-.3 4.7-1 6.5"/><path d="M5.5 15c.4-1.3.5-2.6.5-4a6 6 0 0 1 9.5-4.9"/><path d="M14.5 14.5c-.2 1.8-.6 3.5-1.3 5"/><path d="M19 9.5c.3 1 .5 2 .5 3"/></svg><span>Use fingerprint</span></button>
-    <button id="sc-usepin" style="display:none;width:100%;background:none;border:none;color:var(--muted);font-size:12.5px;padding:6px;margin:-2px 0 6px;cursor:pointer;font-family:var(--font);text-decoration:underline" onclick="scUsePin()">Use PIN instead</button>
     <div class="pg" id="sc-keypad" style="margin:0 auto 6px">
       <button class="pk" onclick="scKey('1')">1</button><button class="pk" onclick="scKey('2')">2</button><button class="pk" onclick="scKey('3')">3</button>
       <button class="pk" onclick="scKey('4')">4</button><button class="pk" onclick="scKey('5')">5</button><button class="pk" onclick="scKey('6')">6</button>
@@ -943,7 +934,6 @@ const STORAGE_KEYS = {
     'zw_rates_cache',
     'zw_hist_src',
     'zw_hist_legacy',
-    'zw_bio_pref_set',
     'zw_subaddrs',
     'zw_addrbook',
     'zw_debug_log',
@@ -1247,7 +1237,6 @@ function toAtoms(amt){
   try{
     var C = window.Capacitor;
     if(!C || !C.Plugins || !C.Plugins.SecureStorage) return;
-    if(C.isPluginAvailable && !C.isPluginAvailable('SecureStorage')) return;
     var P = C.Plugins.SecureStorage;
     window.SecureStorage = {
       getItem:    function(k){ return P.getItem({key:k}).then(function(r){ return (r && typeof r.value==='string') ? r.value : null; }); },
@@ -1558,8 +1547,7 @@ async function saveSecure(pin, walletObj) {
   if (mnemonic) await encryptMnemonic(pin, mnemonic);
   if (viewKey) {
     await encryptViewKey(pin, viewKey);
-    if (_isDesktop()) { try { await SecStore.remove(_VK_KS_KEY); } catch(e){} }
-    else await SecStore.set(_VK_KS_KEY, viewKey);
+    try { await SecStore.remove(_VK_KS_KEY); } catch(e){}
     try { localStorage.setItem(_VK_ENC_MARK, '1'); } catch(e){}
     if (wal === W.wallet) save();
   }
@@ -1694,13 +1682,11 @@ function load(){
   _restoreTxBackup();
 }
 
-// Desktop: the main process checks the unlock PIN too, with its own limiter the page can't reset,
+// The main process checks the unlock PIN too, with its own limiter the page can't reset,
 // and only a correct PIN opens the wallet-file key. 'ok' | 'wrong' | 'wiped' | 'error'.
-function _isDesktop(){ try{ return !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'electron'); }catch(e){ return false; } }
 var _unlockSvcError = false;
 async function _nativeUnlock(pin){
   _unlockSvcError = false;
-  if(!_isDesktop()) return 'ok';
   var P = _zwPlugin(); if(!P || !P.unlock) return 'error';
   var r; try{ r = await P.unlock({pin:pin}); }catch(e){ return 'error'; }
   if(r && r.ok) return 'ok';
@@ -1731,10 +1717,9 @@ async function unlockWithPin(pin) {
     else W.wallet.mnemonic = await SecStore.get('zw_mnemonic') || '';
     if (W.wallet && !W.wallet.viewKey) {
       var vk = await decryptViewKey(pin);
-      if (!vk && !_isDesktop()) vk = await SecStore.get(_VK_KS_KEY);
       if (vk) W.wallet.viewKey = vk;
     }
-    if (_isDesktop()) { try { await SecStore.remove(_VK_KS_KEY); } catch(e){} }
+    try { await SecStore.remove(_VK_KS_KEY); } catch(e){}
     var _curPinHash = null;
     try { _curPinHash = await SecStore.get('zw_pin_hash'); } catch(e){}
     if (!_curPinHash) _curPinHash = localStorage.getItem('zw_pin_hash');
@@ -1757,18 +1742,9 @@ function boot(){
   }
   loadSyncInterval();
 
-  try{
-    if(window.Android && Android.isBiometricAvailable && Android.isBiometricAvailable()){
-      if(!localStorage.getItem('zw_bio_pref_set')){
-        Android.setBiometricEnabled(false);
-        localStorage.setItem('zw_bio_pref_set','1');
-      }
-    }
-  }catch(e){}
-
   if(W.wallet && W._hasPinSet){
     _locked = true;
-    goPage('page-pin'); initPinLockUI(); setTimeout(initPinPageBio, 300);
+    goPage('page-pin'); initPinLockUI();
   } else if(!W.wallet){
     _locked = false;
     goPage('page-onboard');
@@ -1804,7 +1780,6 @@ function goPage(id){
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==id));
 }
 function navTo(tab){
-  if(tab==='settings') setTimeout(updateBioRow, 100);
   goPage('page-'+tab);
   if(tab==='home'){ try{ setTimeout(_fitHome, 0); _renderTotCard(); }catch(e){} }
   if(tab==='settings'){ updSettings(); try{cpUpdSub();}catch(e){} try{updFiatRow();}catch(e){} }
@@ -2096,7 +2071,7 @@ async function finishPinSetup(secret, mode){
   }
   console.log('[PINCONFIRM] final scanHeight='+_targetScanHeight);
   // A setup cut short can leave an old PIN in the main process, which would then refuse the new one.
-  if(_isDesktop() && !W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
+  if(!W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
   try { await saveSecure(secret, curWallet); }
   catch(e){ console.error('[PINCONFIRM] secure save failed'); toast('❌ Could not save your keys securely — please try again', 5000); return; }
   if(!(await _enrollSendPin(secret))){ toast('❌ Could not finish setting your '+_setupNoun()+' — enter it again to retry', 6000); return; }
@@ -2145,7 +2120,10 @@ async function doImportSeed(){
   if(_importSyncOpt === 1){
     restoreHeight = _readHeight('imp-restore-height');
     if(!restoreHeight){ st.textContent = '❌ Enter a block height, or choose "From block 0"'; st.style.color = 'var(--coral)'; return; }
+    st.textContent = '';
+    showLoad('Checking block height...');
     const bad = await _heightTooHigh(restoreHeight);
+    hideLoad();
     if(bad){ st.textContent = '❌ ' + bad; st.style.color = 'var(--coral)'; return; }
   }
 
@@ -2348,81 +2326,6 @@ function pp(d){
 }
 function ppd(){if(isPinLocked())return;if(pinBuf.length>0){pinBuf=pinBuf.slice(0,-1);updDots('pindots','pd',pinBuf);}}
 
-function bioAvailable(){
-  try{ return !!(window.Android && Android.isBiometricAvailable && Android.isBiometricAvailable()); }
-  catch(e){ return false; }
-}
-function bioEnabled(){
-  try{ return !!(window.Android && Android.isBiometricEnabled && Android.isBiometricEnabled()); }
-  catch(e){ return false; }
-}
-
-function toggleBio(){
-  try{
-    var en = bioEnabled();
-    Android.setBiometricEnabled(!en);
-    updateBioRow();
-    if(en || !_isDesktop()) toast(en ? 'Fingerprint disabled' : 'Fingerprint enabled');
-  }catch(e){}
-}
-function updateBioRow(){
-  var row = document.getElementById('bio-row');
-  if(!row) return;
-  if(!bioAvailable()){ row.style.display='none'; return; }
-  row.style.display='flex';
-  var en = bioEnabled();
-  var dot = document.getElementById('bio-row-dot');
-  var knob = document.getElementById('bio-row-knob');
-  var sub = document.getElementById('bio-row-sub');
-  if(dot) dot.style.background = en ? 'var(--accent)' : 'var(--dim)';
-  if(knob) knob.style.left = en ? '18px' : '2px';
-  if(sub) sub.textContent = en ? 'Enabled' : 'Disabled';
-}
-window._onBioResult = function(ok){
-  if(_sendBioMode){
-    var cb = _sendBioCb; if(ok) _sendBioCb = null;
-    try{ cb(!!ok, arguments[1]); }catch(e){}
-    return;
-  }
-  if(ok){
-    _locked = false;
-    pinBuf=''; _clearLockout();
-    (async function(){
-      try{
-        if(W.wallet && !W.wallet.viewKey){
-          var vk = await SecStore.get(_VK_KS_KEY);
-          if(vk) W.wallet.viewKey = vk;
-        }
-      }catch(e){ console.warn('bio vk restore:', e); }
-      onPinUnlocked ? onPinUnlocked() : (enterApp(), setTimeout(syncNow,800));
-    })();
-  }
-  else if(arguments[1]==='invalidated'){
-    setText('pinlabel','Enter your '+_authNoun());
-    toast('Fingerprints changed on this Mac — unlock with your '+_authNoun()+', then turn fingerprint back on in Settings', 6000);
-    try{ updateBioRow(); var bb=document.getElementById('bio-btn'); if(bb) bb.style.visibility='hidden'; }catch(e){}
-  }
-  else if(arguments[1]==='pin_required'){ setText('pinlabel','Enter your '+_authNoun()+' (needed once after the app starts)'); }
-  else{ setText('pinlabel','Try again or enter '+_authNoun()); }
-};
-var _bioAttemptedThisLock = false;
-function tryBiometric(){
-  try{
-    if(!bioAvailable()) return;
-    if(_bioAttemptedThisLock) return;
-    _bioAttemptedThisLock = true;
-    _sendBioCb = null; _sendBioMode = false;
-    Android.showBiometricPrompt('window._onBioResult');
-  }catch(e){}
-}
-function initPinPageBio(){
-  try{
-    var btn = document.getElementById('bio-btn');
-    if(!bioAvailable() || !bioEnabled()){ if(btn) btn.style.visibility='hidden'; return; }
-    if(btn) btn.style.visibility='visible';
-    setTimeout(tryBiometric, 150);
-  }catch(e){}
-}
 function updDots(cid,pre,buf){for(let i=0;i<8;i++){const x=document.getElementById(pre+i);if(x)x.className='pd'+(i<buf.length?' on':'');}}
 
 function updHome(){
@@ -3553,8 +3456,15 @@ function cleanAmountStr(raw, maxDec){
   if(s[0] === '.') s = '0' + s;
   return s;
 }
+// A typed comma becomes a dot at once, so a second separator after three more digits shows it was a thousands one.
+function _typedAmt(el){
+  var s = String(el.value || '');
+  if(el._comma && /^[1-9]\d*\.\d{3}[.,]$/.test(s)){ el._comma = false; return s.replace('.', '').replace(/,$/, ''); }
+  if(/^\d*,$/.test(s)) el._comma = true; else if(s.indexOf('.') < 0) el._comma = false;
+  return s;
+}
 function amtClean(el, maxDec){
-  var v = cleanAmountStr(el.value, maxDec);
+  var v = cleanAmountStr(_typedAmt(el), maxDec);
   if(v !== el.value) el.value = v;
 }
 var _scBuf='', _scBusy=false;
@@ -3653,76 +3563,10 @@ async function _scPrepare(cfgObj, sweep){
 function _scPrepReady(){ return !!(_scPrep && _scPrep.state === 'ready'); }
 function _scPrepExpired(){ return !_scPrepReady() || (Date.now() - _scPrep.at) > (_scPrep.ttl - 10000); }
 
-var _sendBioCb = null;
-function _bioOn(){ try{ return bioAvailable() && bioEnabled() && !!(window.Android && Android.showBiometricPrompt && typeof Android.sendBioSupported === 'function' && Android.sendBioSupported()); }catch(e){ return false; } }
-var _sendBioMode = false;
-function _askFingerprint(cb){
-  _sendBioCb = cb; _sendBioMode = true;
-  try{ Android.showBiometricPrompt('send'); }catch(e){ console.warn('[BIO] prompt failed:', e && e.message); _sendBioCb = null; cb(false, 'unavailable'); }
-}
-function _bioFailText(reason){
-  return reason === 'invalidated' ? 'Fingerprints changed on this Mac — use your '+_authNoun()+', then turn fingerprint back on in Settings'
-       : reason === 'unavailable' ? 'Fingerprint is not available — use your '+_authNoun()
-       : 'Fingerprint not confirmed — enter your '+_authNoun()+' (or click the fingerprint to try again)';
-}
-var _scBioAsked = 0, _scBioFails = 0, _scBioSession = 0;
-function _scBioShow(){
-  var b = document.getElementById('sc-bio'); if(b) b.style.display = 'none';
-  var on = _bioOn(); _scBioFails = 0;
-  _scPinView(!on);
-  if(!on) return;
-  var ses = ++_scBioSession; _scBioAsked = ses;
-  (function wait(n){
-    var m = document.getElementById('send-confirm-modal');
-    if(!m || m.style.display === 'none' || ses !== _scBioSession || _scBioAsked !== ses) return;
-    if(_scPrepReady()){ _scBioAsked = -1; setTimeout(scFingerprint, 150); return; }
-    if((_scPrep && _scPrep.state === 'error') || n >= 480){ scUsePin(); return; }
-    setTimeout(function(){ wait(n + 1); }, 250);
-  })(0);
-}
-function _scPinView(pin){
-  var d = document.getElementById('sc-dots'), k = document.getElementById('sc-keypad'), u = document.getElementById('sc-usepin');
-  if(d) d.style.display = pin ? '' : 'none';
-  if(k) k.style.display = pin ? '' : 'none';
-  if(u) u.style.display = 'none';
-  setText('sc-auth-label', pin ? 'Enter ' + _authNoun() + ' to authorize' : 'Confirm with fingerprint');
-}
-function scUsePin(){ _scBioAsked = -1; _sendBioCb = null; _scPinView(true); }
-function scFingerprint(){
-  var st = document.getElementById('sc-status');
-  if(_scBusy) return;
-  if(_scPrepExpired()){ if(st) st.textContent = _scPrepReady() ? 'This review expired — click Cancel and start again' : 'Wait for the exact fee…'; return; }
-  var gen = _scPrepGen;
-  _askFingerprint(async function(ok, reason){
-    var m = document.getElementById('send-confirm-modal');
-    if(!m || m.style.display === 'none' || gen !== _scPrepGen || _locked) return;
-    if(!ok){
-      if(reason === 'cancel'){ if(st) st.textContent = ''; scUsePin(); return; }
-      if(reason === 'invalidated' || reason === 'unavailable'){ if(st) st.textContent = _bioFailText(reason); scUsePin(); return; }
-      if(_scBioFails < 1){
-        _scBioFails++;
-        if(st) st.textContent = 'Fingerprint not recognized — try once more';
-        setTimeout(function(){
-          var m2 = document.getElementById('send-confirm-modal');
-          if(m2 && m2.style.display !== 'none' && gen === _scPrepGen && !_scBusy && !_locked) scFingerprint();
-        }, 700);
-        return;
-      }
-      if(st) st.textContent = 'Fingerprint not recognized — enter your '+_authNoun();
-      scUsePin(); return;
-    }
-    _sendBioCb = null;
-    if(st) st.textContent = '';
-    var P = _zwPlugin();
-    _scBusy = true;
-    var r = null; try{ r = P && P.authorizeSend ? await P.authorizeSend({pin:'', bio:true}) : null; }catch(e){}
-    _scBusy = false;
-    if(!m || m.style.display === 'none' || gen !== _scPrepGen || _locked) return;
-    if(!r || !r.ok){ console.warn('[BIO] authorizeSend:', JSON.stringify(r)); if(st) st.textContent = 'Could not authorize with fingerprint (' + ((r && r.reason) || 'no reply') + ') — enter your '+_authNoun(); scUsePin(); return; }
-    var _act = _scAction;
-    closeSendConfirm(true);
-    (_act || _executeSend)();
-  });
+function _scAuthShow(){
+  document.getElementById('sc-dots').style.display = '';
+  document.getElementById('sc-keypad').style.display = '';
+  setText('sc-auth-label', 'Enter ' + _authNoun() + ' to authorize');
 }
 function scKey(d){
   if(_scBusy || isPinLocked() || _locked) return;
@@ -3748,7 +3592,7 @@ var _scAction = null;
 var _sendPending = null;
 function _scTexts(title, sub, addrLabel){ setText('sc-title', title); setText('sc-sub', sub); setText('sc-addr-label', addrLabel); }
 function closeSendConfirm(keepPending){
-  _scAction = null; _sendBioCb = null; _scBioAsked = -1; _scBioSession++;
+  _scAction = null;
   if(!keepPending){
     _sendPending = null; _swPending = null;
     _scPrepGen++;
@@ -3888,7 +3732,7 @@ async function doSend(){
   _showDots('scd', _pinLen()); updDots('sc-dots','scd','');
   if(_isMax) document.getElementById('sc-amt').textContent = 'Everything ('+symC+')';
   document.getElementById('send-confirm-modal').style.display='flex';
-  _scBioShow();
+  _scAuthShow();
   var q = _sendPending, asset = sendAsset;
   try{
     var pr = await _scPrepare({
@@ -4888,7 +4732,6 @@ function updSettings(){
   const node=getAllNodes()[selectedNodeIdx]||getAllNodes()[0];
   setText('node-sub',node?node.name:'Not connected');
   if(W.wallet&&W.wallet.address)setText('addr-short',W.wallet.address.slice(0,12)+'...'+W.wallet.address.slice(-8));
-  setTimeout(updateBioRow,50);
 }
 function showSeed(){
   if(!W.wallet){toast('No wallet');return;}
@@ -5016,10 +4859,10 @@ async function cpApply(oldPin, newPin){
   try{
     var ok = await unlockWithPin(oldPin);
     if(!ok || !W.wallet || !W.wallet.mnemonic) throw new Error('Could not unlock your keys');
-    if(_isDesktop()) await _zwPlugin().holdSecrets({pinMode: oldMode});
+    await _zwPlugin().holdSecrets({pinMode: oldMode});
     keep = Object.assign({}, W.wallet);   // a lock during the change empties W.wallet.mnemonic
     await saveSecure(newPin, keep);
-    if(_isDesktop()) await SecStore.set('zw_pin_mode', newMode);
+    await SecStore.set('zw_pin_mode', newMode);
     localStorage.setItem('zw_pin_mode', newMode);
     // The new PIN must open the same seed before the change counts as done.
     var back = (await verifyPin(newPin)) ? await decryptMnemonic(newPin) : null;
@@ -5028,19 +4871,19 @@ async function cpApply(oldPin, newPin){
     _clearLockout();
     if(!(await _enrollSendPin(newPin, oldPin))){
       try{ localStorage.removeItem(_SEND_ENROLLED); }catch(e){}
-      // Desktop: the wallet-file key is wrapped by the same native call; the PIN change must not
+      // The wallet-file key is wrapped by the same native call; the PIN change must not
       // leave the page and the wallet file on different PINs.
-      if(_isDesktop()) throw new Error('Native re-wrap failed');
+      throw new Error('Native re-wrap failed');
     }
     _cpOld=''; _cpFirst=''; _cpBuf=''; _cpPhase=0;
     cpUpdSub(); navTo('settings'); toast(newMode==='pass' ? '✅ Passphrase changed' : '✅ PIN changed to '+_modeLen(newMode)+' digits', 3500);
   }catch(e){
     console.warn('[PIN] change failed, restoring old PIN:', e && e.message);
-    try{ if(oldMode) localStorage.setItem('zw_pin_mode', oldMode); else localStorage.removeItem('zw_pin_mode'); if(keep){ await saveSecure(oldPin, keep); if(_isDesktop()) await SecStore.set('zw_pin_mode', oldMode || 'pin'); } if(!_locked) W.pin=oldPin; }catch(e2){ console.error('[PIN] restore failed', e2); }
+    try{ if(oldMode) localStorage.setItem('zw_pin_mode', oldMode); else localStorage.removeItem('zw_pin_mode'); if(keep){ await saveSecure(oldPin, keep); await SecStore.set('zw_pin_mode', oldMode || 'pin'); } if(!_locked) W.pin=oldPin; }catch(e2){ console.error('[PIN] restore failed', e2); }
     _cpBuf=''; _cpFirst=''; _cpPhase=0; _cpOld=''; cpUpdSub(); navTo('settings');
     toast('❌ Not changed — your old '+_authNoun()+' still works', 5000);
   }
-  if(_locked && _isDesktop()){ try{ _zwPlugin().lock().catch(function(){}); }catch(e){} }   // locked meanwhile: undo the unlock above
+  if(_locked){ try{ _zwPlugin().lock().catch(function(){}); }catch(e){} }   // locked meanwhile: undo the unlock above
 }
 
 function seedPinDel(){if(_seedRevealBuf.length>0){_seedRevealBuf=_seedRevealBuf.slice(0,-1);updDots('seed-pin-dots','seed-pd',_seedRevealBuf);}}
@@ -5059,6 +4902,7 @@ async function doRescanHeight(){
   if(!h){ toast('Enter a block height first'); inp && inp.focus(); return; }
   var bad = await _heightTooHigh(h);
   if(_locked || !W.wallet) return;
+  if(_readHeight('rescan-height') !== h){ toast('Block height changed. Press Rescan again.'); return; }
   if(bad){ toast(bad, 5000); inp && inp.focus(); return; }
   doRescan(false);
 }
@@ -5068,14 +4912,14 @@ async function doRescan(fromZero){
   var label = h > 0 ? 'block ' + h.toLocaleString() : 'block 0';
   console.log('[RESCAN] requested from block ' + h + ' (typed "' + (inp ? inp.value : '') + '", fromZero=' + !!fromZero
     + ', wallet start ' + ((W.wallet && W.wallet.restoreHeight) || 0) + ', histFromWallet=' + _histFromWallet() + ', walletOpen=' + !!_walletOpen + ')');
-  // Keeps the stored wallet, so it also works after a fingerprint unlock, when the seed isn't in memory.
+  // Keeps the stored wallet and needs no seed.
   var _P = (typeof _zwPlugin === 'function') ? _zwPlugin() : null;
   if(_histFromWallet() && _walletOpen && _P && typeof _P.rescanWallet === 'function'){
     if(await _nativeRescan(h, label)) return;
     console.warn('[RESCAN] native rescan failed — falling back to rebuilding from the seed');
   }
 
-  // The stored wallet has to be removed and rebuilt from the seed, which is in memory only after a PIN unlock.
+  // The stored wallet has to be removed and rebuilt from the seed, which is in memory only while unlocked.
   var _canRebuild = false;
   try{ _canRebuild = !!(window.Android && Android.clearWalletCache); }catch(e){}
   if(_canRebuild){
@@ -5084,7 +4928,7 @@ async function doRescan(fromZero){
       try{ var _dm = await decryptMnemonic(W.pin); if(_has25(_dm)) W.wallet.mnemonic = _dm; }catch(e){}
     }
     if(!W.wallet || !_has25(W.wallet.mnemonic)){
-      toast('To rescan, lock the app and unlock it with your '+_authNoun()+' first (not fingerprint)', 6000);
+      toast('To rescan, lock the app and unlock it with your '+_authNoun()+' first', 6000);
       return;
     }
   }
@@ -5139,6 +4983,8 @@ var _rescanBusy = false, _rescanGen = 0, _rescanRefreshTimer = 0;
 async function _nativeRescan(h, label){
   if(_rescanBusy) console.log('[RESCAN] a rescan was already running — restarting from block ' + h);
   var gen = ++_rescanGen;
+  var prevScan = W.scanHeight, prevIntent = window._intentionalRescan, prevPending = null;
+  try{ prevPending = localStorage.getItem('zw_full_rescan_pending'); }catch(e){}
   _rescanBusy = true;
   clearTimeout(_rescanRefreshTimer);
   _syncGen++; _syncAbort = true; _syncFailCount = 0;
@@ -5183,6 +5029,15 @@ async function _nativeRescan(h, label){
     if(gen !== _rescanGen) return true;
     console.warn('[RESCAN] native rescan error:', e && e.message);
     if(_locked) return true;
+    var why = /(Not connected to a node|The node is still syncing)\. Nothing was changed.*/.exec((e && e.message) || '');
+    if(why){   // the engine refused before touching the wallet, so there is nothing to rebuild
+      if(W.scanHeight === h) W.scanHeight = prevScan;
+      window._intentionalRescan = prevIntent;
+      try{ if(prevPending === null) localStorage.removeItem('zw_full_rescan_pending'); }catch(_){}
+      try{ save(); }catch(_){}
+      toast(why[0], 6000);
+      return true;
+    }
   }finally{
     if(gen !== _rescanGen) return true;           // only the newest rescan resumes syncing
     _rescanBusy = false;
@@ -5246,9 +5101,7 @@ async function doWipe(opts){
       }
     }
   }catch(e){}
-  if (_isDesktop()) { try { _zwPlugin().wipe().catch(function(){}); } catch(_) {} }
-  else { try { if (window.Android && Android.clearWalletCache) Android.clearWalletCache(); } catch(_) {} }
-  _bioAttemptedThisLock = false;
+  try { _zwPlugin().wipe().catch(function(){}); } catch(_) {}
   window._qrBuilt = false;
   W={wallet:null,_hasPinSet:false,nodeUrl:'https://node.lateo.dev:443',balances:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},lockedBals:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},prices:{ZPH:0,ZSD:1.00,ZRS:0,ZYS:1.00},transactions:[],scanHeight:0};
   _locked = false;
@@ -5304,7 +5157,7 @@ function lockWallet(){
   clearTimeout(_nextSyncTimer);
   stopSyncUI();
   save();
-  try{ var _LP = _zwPlugin(); if(_LP && _LP.lock && _isDesktop()) _LP.lock().catch(function(){}); }catch(e){}
+  try{ var _LP = _zwPlugin(); if(_LP && _LP.lock) _LP.lock().catch(function(){}); }catch(e){}
   pauseSync().catch(()=>{});
   if(W.wallet){ W.wallet.mnemonic = null; }
   W.pin = null;
@@ -5313,10 +5166,8 @@ function lockWallet(){
   if(_seedClipTimer){ clearTimeout(_seedClipTimer); _seedClipTimer = null; try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('').catch(function(){}); }catch(e){} }
   pinBuf = ''; _seedRevealBuf = '';
   // Don't reset the attempt counter here: hiding the app must never give fresh guesses.
-  _bioAttemptedThisLock = false;
   goPage('page-pin');
   initPinLockUI();
-  setTimeout(initPinPageBio, 300);
 }
 
 function resumeAfterUnlock(){
@@ -5360,11 +5211,7 @@ function onAppForeground(){
   }
   const pinPage = document.getElementById('page-pin');
   const pinVisible = pinPage && !pinPage.classList.contains('hidden');
-  if(pinVisible){
-    _bioAttemptedThisLock = false;
-    setTimeout(initPinPageBio, 300);
-  } else if(W.wallet){
-    // Not on the lock screen = unlocked (W.pin is empty after a fingerprint unlock)
+  if(!pinVisible && W.wallet){
     console.log('[LIFECYCLE] Foregrounded — resuming sync');
     setTimeout(resumeAfterUnlock, 500);
   }
@@ -5555,10 +5402,10 @@ function _swRecalc(edited){
   _swGetRows();
 }
 function swOnAmt(el){
-  var raw = String(el.value || '');
+  var raw = _typedAmt(el);
   var cleaned6 = cleanAmountStr(raw, 6);
   var cleaned4 = cleanAmountStr(raw, 4);
-  if(cleaned4 !== raw) el.value = cleaned4;
+  if(cleaned4 !== el.value) el.value = cleaned4;
   if(cleaned6 !== cleaned4){
     _swStatus('Conversions allow at most 4 decimal places (rounded down).');
   }
@@ -5631,7 +5478,7 @@ async function swPreview(){
   _showDots('scd', _pinLen()); updDots('sc-dots','scd','');
   _scAction = _executeSwap;
   document.getElementById('send-confirm-modal').style.display = 'flex';
-  _scBioShow();
+  _scAuthShow();
   var q = _swPending;
   var cfgObj = { accountIndex:0, destinations:[{address:q.addr, amount: roundDownSwapAtoms(toAtoms(amtRaw)).toString()}],
                  sourceCurrency:q.from, destinationCurrency:q.to };

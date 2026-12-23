@@ -28,8 +28,7 @@ const TRUST = {
 };
 
 // Shipped keys for nodes with self-signed certificates: 'host:tlsPort' -> [SHA-256 of the
-// SubjectPublicKeyInfo (DER), base64]. Fill with app/scripts/node_pins.sh from a trusted network
-// and keep a second key per node where the operator has one, so a key rotation doesn't break users.
+// SubjectPublicKeyInfo (DER), base64].
 const PINS = {
   'remote-node.zephyrprotocol.com:17767': [],
   'nodes.hashvault.pro:17767': [],
@@ -67,4 +66,4 @@ function upstream(url) {
   return { host: c.host, port: tlsPort, tls: true, onion: false };
 }
 
-module.exports = { NODES, HOSTS, TLS_PORTS, ONION, ONION_PORTS, TRUST, PINS, isOnion, check, upstream, trustPolicy, shippedPins };
+module.exports = { NODES, ONION, PINS, check, upstream, trustPolicy, shippedPins };

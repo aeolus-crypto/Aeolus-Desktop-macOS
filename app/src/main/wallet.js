@@ -20,7 +20,7 @@ const V2 = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const PREPARED_TTL = 180_000;
 // What the engine accepts in open_data (engine/aeolus_engine_main.cpp).
 const MAX_KEYS_B64 = 1 << 20;
-const MAX_CACHE_B64 = 46 << 20;
+const MAX_CACHE_B64 = 62 << 20;
 
 class WalletPlugin {
   constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null }) {
@@ -331,13 +331,6 @@ class WalletPlugin {
     return r;
   }
 
-  bioUnlock() {
-    if (!this.sessionReady) return false;
-    this.guard.clear();
-    this._unlocked = true;
-    return true;
-  }
-
   async lock() {
     this._unlocked = false;
     this.auth.disarm();
@@ -349,8 +342,6 @@ class WalletPlugin {
     if (this.sealer) this.sealer.forgetKey();
     return { ok: true };
   }
-
-  isUnlocked() { return { unlocked: this._unlocked, sessionReady: this.sessionReady }; }
 
   enrollSendPin({ pin = '', oldPin = '' }) {
     const secret = String(pin), old = String(oldPin);
@@ -371,9 +362,9 @@ class WalletPlugin {
     return r;
   }
 
-  authorizeSend({ pin = '', bio = false }) {
+  authorizeSend({ pin = '' }) {
     if (!this._unlocked) return { ok: false, reason: 'locked-app' };
-    return bio ? this.auth.authorizeBio() : this.auth.authorize(String(pin));
+    return this.auth.authorize(String(pin));
   }
 
   prepareTxs({ txConfigJson = '{}', nodeUrl = '', sweep = false }) {

@@ -2,10 +2,9 @@
   --font:'Inter','Segoe UI Variable','Segoe UI',-apple-system,'Roboto','Helvetica Neue',sans-serif;
   --glass:rgba(22,26,48,0.42);
   --glass-2:rgba(255,255,255,0.055);
-  --glass-hi:rgba(255,255,255,0.12);
   --glass-edge:rgba(255,255,255,0.10);
   --glass-blur:saturate(170%) blur(26px);
-  --aeo-violet:#7C5CFC;--aeo-cyan:#38BDF8;--aeo-mint:#3EEDBF;--aeo-pink:#FF5CA8;
+  --aeo-violet:#7C5CFC;--aeo-cyan:#38BDF8;--aeo-mint:#3EEDBF;
   --side-w:248px;--bar-h:40px;
 }
 
