@@ -1,0 +1,56 @@
+name: Publish v1.1
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+concurrency: publish-v1.1
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v1.1
+      BUILT_FROM: 168fe998fbc4a8cd31c30fd5e64350b31643a059
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check that v1.1 is new and the source matches the built apps
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::There is already a $TAG release or draft."; exit 1; fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "::error::The tag $TAG already exists."; exit 1; fi
+          git diff --exit-code --stat "$BUILT_FROM" HEAD -- . ':!.github'
+      - name: Get the three DMGs and check them
+        run: |
+          mkdir download files
+          gh run download 51272090232 -n aeolus-wallet-apple-silicon -D download/apple-silicon
+          gh run download 51272090232 -n aeolus-wallet-intel-macos12 -D download/intel-macos12
+          gh run download 51278798105 -n aeolus-wallet-intel -D download/intel
+          find download -path '*/dist/*' \( -name '*.dmg' -o -name '*.dmg.sha256' \) -exec mv -n {} files/ \;
+          cd files
+          cat > SHA256SUMS <<'SUMS'
+          9b25693d341979ed7687e004abc19db74d2a012396370ef846f77fbe29a9df97  Aeolus-Wallet-v1.1-apple-silicon.dmg
+          a5a8641130deccb321f989584e3d53f95ef72ae3e693e7b71e7c4844f8e12d68  Aeolus-Wallet-v1.1-intel.dmg
+          2d2098846d7d1d2dfb992de26480ea16bd0904246359f9bbd653e86757c488d2  Aeolus-Wallet-v1.1-intel-macos12.dmg
+          SUMS
+          sha256sum -c --strict SHA256SUMS
+          sha256sum -c --strict ./*.dmg.sha256
+      - name: Pack the source and write the notes
+        run: |
+          zip=Aeolus-Wallet-v1.1-macos-source.zip
+          TZ=UTC git archive --format=zip --prefix=Aeolus-Wallet-macOS-v1.1/ -o "files/$zip" "$BUILT_FROM"
+          cd files
+          sha256sum "$zip" | tee "$zip.sha256" >> SHA256SUMS
+          { cat ../.github/release-notes-v1.1.md; echo '```'; cat SHA256SUMS; echo '```'; } > ../notes.md
+          rm SHA256SUMS
+          test "$(ls | wc -l)" = 8
+          ls -l
+      - name: Publish
+        run: |
+          trap 'gh release delete "$TAG" --yes || true' ERR
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title 'Aeolus Wallet for macOS Beta' --notes-file notes.md files/*
+          test "$(gh release view "$TAG" --json assets -q '.assets | length')" = 8
+          gh release edit "$TAG" --draft=false
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
