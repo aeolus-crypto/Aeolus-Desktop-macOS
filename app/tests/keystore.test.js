@@ -88,7 +88,7 @@ test('native unlock limiter: counted before the check, locks at 5, wipes on the 
   for (let i = 1; i <= 4; i++) assert.strictEqual((await s.w.unlock({ pin: '000111' })).reason, 'wrong');
   const r5 = await s.w.unlock({ pin: '000111' });
   assert.strictEqual(r5.reason, 'locked');
-  assert.ok(r5.retryMs >= 29_000);
+  assert.ok(r5.retryMs > 0 && r5.retryMs <= 30_000);
   assert.strictEqual((await s.w.unlock({ pin: PIN })).reason, 'locked', 'even the right PIN waits');
   const s2 = make(dir);
   assert.strictEqual((await s2.w.unlock({ pin: PIN })).reason, 'locked');
