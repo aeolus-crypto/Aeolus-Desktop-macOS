@@ -1,6 +1,12 @@
 name: macOS app
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which Mac to build for
+        type: choice
+        options: [all, apple-silicon, intel, intel-macos12]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -8,12 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: apple-silicon, runner: macos-15 }
-          - { target: intel, runner: macos-15-intel }
-          - { target: intel-macos12, runner: macos-15-intel }
+        target: ${{ fromJSON(inputs.target == 'all' && '["apple-silicon", "intel", "intel-macos12"]' || format('["{0}"]', inputs.target)) }}
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.target == 'apple-silicon' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
