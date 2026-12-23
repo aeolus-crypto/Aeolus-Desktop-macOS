@@ -70,3 +70,74 @@ test('thousands commas typed key by key keep their value', () => {
     assert.equal(el.value, want, typed);
   }
 });
+
+test('a send that failed while being broadcast counts as uncertain, one that never started does not', async () => {
+  const ctx = vm.createContext({ W: { transactions: [] }, _nTxMeta: null, _withTimeout: (p) => p, _nativeTxMeta: async () => ({ list: [] }) });
+  vm.runInContext(fnSrc('_isUncertainRelayErr') + fnSrc('_verifyPostRelayError'), ctx);
+  const check = async (m) => (await ctx._verifyPostRelayError(new Error(m), {}, 'ZPH', 1, { count: 1 })).status;
+  assert.equal(await check('Failed to commit tx'), 'uncertain');
+  assert.equal(await check('This send is no longer ready — review it again'), 'failed');
+});
+
+test('an earlier send of the same amount does not hide a new pending one', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext('function _isTxHash(x){ return /^[0-9a-f]{64}$/.test(x || ""); }' + fnSrc('_pruneOrphanedPending'), ctx);
+  const now = Math.floor(Date.now() / 1000);
+  const pend = { type: 'out', asset: 'ZPH', amount: 1, timestamp: now, txid: 'pending1', confirmed: false, sentAt: 500 };
+  const sent = (height) => ({ type: 'out', asset: 'ZPH', amount: 1, timestamp: now - 60, txid: 'a'.repeat(64), confirmed: true, height });
+  assert.equal(ctx._pruneOrphanedPending([pend, sent(490)], 1200).txs.length, 2);
+  assert.equal(ctx._pruneOrphanedPending([pend, sent(500)], 1200).txs.length, 1);
+});
+
+test('wallet history shows an unconfirmed send once and names old coins correctly', () => {
+  const ctx = vm.createContext({ BigInt, fromAtoms: (n) => Number(n) / 1e12 });
+  vm.runInContext('function _isTxHash(x){ return /^[0-9a-f]{64}$/.test(x || ""); }' +
+    /\nfunction _v2Name.*\n/.exec(html)[0] + fnSrc('_buildWalletHistory'), ctx);
+  const now = 1000000, a = 'a'.repeat(64), b = 'b'.repeat(64);
+  const out = (hash) => ({ hash, out: { asset: 'ZPH', amount: '1000000000000' }, in: [], fee: '1', height: 0, timestamp: 0 });
+  const pend = { type: 'out', asset: 'ZPH', amount: 1, timestamp: now, txid: 'pending1', confirmed: false };
+  const old = { type: 'out', asset: 'ZPH', amount: 1, timestamp: now - 60, txid: a, confirmed: true };
+  assert.equal(ctx._buildWalletHistory([out(a)], [pend, old], now).rows.length, 2);
+  assert.equal(ctx._buildWalletHistory([out(a), out(b)], [pend, old], now).rows.length, 2);
+  const v1 = ctx._buildWalletHistory([{ hash: a, in: [{ asset: 'ZEPHUSD', amount: '5000000000000' }] }], [], now).rows;
+  assert.equal(v1[0].asset, 'ZSD');
+});
+
+test('a swap changed during the preview checks is not built', async () => {
+  const el = { 'sw-amt': { value: '10' }, 'sw-addr': { value: '' } };
+  let built = 0, status = '';
+  const ctx = vm.createContext({
+    Number, SW_ASSETS: { ZPH: { tk: 'ZPH' }, ZSD: { tk: 'ZSD' } }, swFrom: 'ZPH', swTo: 'ZSD', swSrc: -1, _swBusy: false, _sending: false, _locked: false, _useWorker: true,
+    W: { wallet: { address: 'x' }, balances: { ZPH: 50, ZSD: 50 }, scanHeight: 5 }, document: { getElementById: (id) => el[id] },
+    isValidSwapPair: () => true, roundDownSwapAmountStr: (x) => x, toAtoms: (x) => BigInt(x) * 1000000000000n, _lockedOf: () => 0,
+    _swStatus: (m) => { status = m; }, _scPrepare: async () => { built++; },
+    _swapReserveCheck: async () => { ctx.swFrom = 'ZSD'; ctx.swTo = 'ZPH'; return null; },
+  });
+  vm.runInContext('var _swPending = null;' + fnSrc('swPreview'), ctx);
+  await ctx.swPreview();
+  assert.equal(built, 0);
+  assert.equal(ctx._swPending, null);
+  assert.match(status, /changed/);
+});
+
+test('pasted amounts with extra text or dot thousands keep their value', () => {
+  const clean = vm.runInNewContext('(' + fnSrc('cleanAmountStr') + ')');
+  for (const [raw, want] of [['1.5 ZPH (2.30 USD)', '1.5'], ['1.234.567,5', '1234567.5'], ['1.234.567', '1234567'], ['1e-7', ''], ['$1.50', '1.50'], ['1 234,56', '1234.56'], ['12a34', '1234']]) assert.equal(clean(raw), want, raw);
+});
+
+test('a separator left at the end of an amount does not multiply it', () => {
+  const clean = vm.runInNewContext('(' + fnSrc('cleanAmountStr') + ')');
+  for (const [raw, want] of [['1.5,', '1.5'], ['0,5,', '0,5'], ['1,5.', '1,5'], ['1,50, danke', '1,50'], ['1e5', ''], ['1.234,', '1234.']]) assert.equal(clean(raw), want.replace(',', '.'), raw);
+});
+
+test('a new send is not matched to an older wallet record of the same amount', () => {
+  const ctx = vm.createContext({ BigInt, fromAtoms: (n) => Number(n) / 1e12 });
+  vm.runInContext('function _isTxHash(x){ return /^[0-9a-f]{64}$/.test(x || ""); }' +
+    /\nfunction _v2Name.*\n/.exec(html)[0] + fnSrc('_buildWalletHistory'), ctx);
+  const rec = (height) => [{ hash: 'a'.repeat(64), out: { asset: 'ZPH', amount: '1000000000000' }, in: [], height, confirmed: true, timestamp: 1 }];
+  const pend = { type: 'out', asset: 'ZPH', amount: 1, timestamp: 1000, txid: 'pending1', confirmed: false, sentAt: 500, swapTo: 'ZSD' };
+  assert.equal(ctx._buildWalletHistory(rec(400), [pend], 1000).rows.length, 2);
+  const rows = ctx._buildWalletHistory(rec(501), [pend], 1000).rows;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].swapTo, 'ZSD');
+});

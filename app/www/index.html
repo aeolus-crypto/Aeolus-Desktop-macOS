@@ -1598,12 +1598,14 @@ function _foldFeeRows(){
   return changed;
 }
 
+// The names the coins had before Zephyr's V2 upgrade. Old payments still carry them.
+function _v2Name(a){ return ({ZEPH:'ZPH', ZEPHUSD:'ZSD', ZEPHRSV:'ZRS', ZYIELD:'ZYS'})[a] || a; }
 function normTx(t){
   if(!t || typeof t!=='object') return null;
   var ty=String(t.type||'').toLowerCase();
   var type=(ty==='out'||ty==='sent'||ty==='send'||ty==='outgoing')?'out':'in';
-  var a=String(t.asset||'ZPH').toUpperCase();
-  var asset=(a==='ZEPH'||a==='ZPH')?'ZPH':(a==='ZSD'||a==='ZRS'||a==='ZYS')?a:'ZPH';
+  var a=_v2Name(String(t.asset||'ZPH').toUpperCase());
+  var asset=(a==='ZSD'||a==='ZRS'||a==='ZYS')?a:'ZPH';
   var ts=_numSafe(t.timestamp); if(ts>1e12) ts=Math.floor(ts/1000);
   var o={}; for(var k in t){ if(Object.prototype.hasOwnProperty.call(t,k)) o[k]=t[k]; }
   o.type=type; o.asset=asset; o.amount=_numSafe(t.amount); o.fee=_numSafe(t.fee);
@@ -2435,7 +2437,7 @@ function selectFiat(code){
   updFiatRow(); updBals(); try{ renderRecentTxs(); renderAllTxs(); }catch(e){}
   if(code !== 'USD'){
     if(!_fxRate(code)){ toast('Getting exchange rates…'); refreshFx(true); }
-    else if(_FX_ALT.indexOf(code) >= 0){ toast('Showing amounts in ' + code); }
+    else if(_FX_ALT.indexOf(code) >= 0){ toast('Showing amounts in ' + code); refreshFx(true); }
     else { toast('Showing amounts in ' + code); refreshFx(false); }
   } else {
     toast('Showing amounts in USD');
@@ -3278,6 +3280,7 @@ async function doBlockchainSync(){
               var _abortMap = {};
               (W.transactions||[]).forEach(function(t){
                 var k = (t.confirmed===false && t.txid) ? 'pending_'+t.txid+'_'+t.type+'_'+(t.asset||'ZPH') : 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
+                if(_abortMap[k]) k += '_'+t.txid;
                 _abortMap[k] = t;
               });
               _abortTxs.forEach(function(t){ _abortMap['h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH')] = t; });
@@ -3302,6 +3305,7 @@ async function doBlockchainSync(){
                 } else {
                   k = 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
                 }
+                if(mergedMap[k]) k += '_'+t.txid;   // two payments can share a block
                 mergedMap[k] = t;
               });
               callbackTxs.forEach(function(t){
@@ -3447,7 +3451,11 @@ function isValidZephyrAddress(a){
 function cleanAmountStr(raw, maxDec){
   maxDec = (typeof maxDec === 'number' && maxDec >= 0) ? maxDec : 6;
   var s = String(raw || '').trim();
-  if(!s) return '';
+  if(!s || /\de[+-]?\d/i.test(s)) return '';   // "1e-7" must not become 17
+  // A separator left at the end is not a thousands mark: "1.5," is 1.5, not 15.
+  s = s.replace(/^([^.,]*[.,]\d*)[.,][^\d]*$/, function(m, a){ return /[.,]\d{3}$/.test(a) ? m : a; });
+  s = s.replace(/(\d)\s*(?:[(=≈$€£]|[A-Za-z]{2}).*$/, '$1');   // "1.5 ZPH ($2.30)" is 1.5
+  if(/^\d{1,3}(\.\d{3}){2,}(,\d*)?$/.test(s)) s = s.replace(/\./g, '');
   var hasComma = s.indexOf(',') >= 0;
   var hasDot = s.indexOf('.') >= 0;
   if(hasComma && hasDot){
@@ -3507,6 +3515,15 @@ function _spendFailMsg(raw, asset, opts){
 function _discardPrep(){
   try{ _wCmd('discardPrepared', {}).catch(function(){}); }catch(_){}
 }
+// A history rebuild copies the rows, so find a send's row by its ID too.
+function _optIndex(o){ return W.transactions.findIndex(function(t){ return t === o || t.txid === o.txid; }); }
+function _setOptHash(o, hash){
+  if(!hash) return;
+  var row = W.transactions[_optIndex(o)];
+  if(row) row.txid = hash;
+  o.txid = hash;
+}
+var _UNCERTAIN_MSG = 'This may have gone out. Check History in 20 minutes before you try again, or you could pay twice.';
 function _isUncertainRelayErr(e){
   var m = String((e && e.message) || e || '').toLowerCase();
   return m === 'timeout' || m.includes('timed out') || m.includes('timeout') ||
@@ -3535,8 +3552,8 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     }
   }catch(_){}
   if(_isUncertainRelayErr(err)) return { status: 'uncertain' };
-  // Several transactions go out one by one: a later one failing doesn't mean the first ones didn't leave.
-  if(prep && prep.count > 1 && /failed to commit/i.test(String((err && err.message) || err))) return { status: 'uncertain' };
+  // The wallet reports a lost reply and a refusal with the same words, and one of several transactions may already be out.
+  if(/failed to commit/i.test(String((err && err.message) || err))) return { status: 'uncertain' };
   return { status: 'failed' };
 }
 async function _scPrepare(cfgObj, sweep){
@@ -3709,8 +3726,10 @@ async function doSend(){
   const st     = document.getElementById('send-status');
   if(!addr){ st.textContent='❌ Enter recipient address'; st.style.color='var(--coral)'; return; }
   if(!isValidZephyrAddress(addr)){ st.textContent='❌ Not a valid Zephyr address — check for typos or a wrong-coin paste'; st.style.color='var(--coral)'; return; }
+  const asset0 = sendAsset;
   var _ac = await _checkAddr(addr);
   if(_sending || _locked) return;
+  if(sendAsset !== asset0){ st.textContent='The coin changed. Press Send again.'; st.style.color='var(--coral)'; return; }
   if(!_ac.valid){ st.textContent='❌ Address checksum is wrong — a character is mistyped. Paste it again.'; st.style.color='var(--coral)'; return; }
   if(amt <= 0){ st.textContent='❌ Enter amount'; st.style.color='var(--coral)'; return; }
   const _availPre = W.balances[sendAsset] || 0;
@@ -3808,7 +3827,7 @@ async function _executeSend(){
   if(btn){ btn.disabled=true; btn.textContent='Sending...'; btn.style.opacity='0.6'; }
   st.style.color='var(--muted)';
   var _feeN = fromAtoms(prep.fee.toString());
-  var _optTx = {type:'out', asset:asset, amount:amt, fee:_feeN, _feeExact:true, timestamp:Math.floor(Date.now()/1000), txid:'pending'+Date.now(), confirmed:false};
+  var _optTx = {type:'out', asset:asset, amount:amt, fee:_feeN, _feeExact:true, timestamp:Math.floor(Date.now()/1000), txid:'pending'+Date.now(), confirmed:false, sentAt:W.scanHeight||0};
   W.transactions.unshift(_optTx);
   W.balances[asset] = Math.max(0, avail - amt - _feeN);
   var _a=document.getElementById('send-addr'); if(_a) _a.value='';
@@ -3825,7 +3844,7 @@ async function _executeSend(){
     await pauseSync();
     if(_locked){
       _discardPrep();
-      var _oiL = W.transactions.indexOf(_optTx);
+      var _oiL = _optIndex(_optTx);
       if(_oiL >= 0) W.transactions.splice(_oiL, 1);
       W.balances[asset] = avail;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
@@ -3841,7 +3860,7 @@ async function _executeSend(){
       if(!_wTxs.length) throw new Error('The wallet returned no transaction, nothing was sent');
       _sendMax = null;
       var _wHash = (_wTxs[0] && (_wTxs[0].hash || _wTxs[0].txid || _wTxs[0].id)) || '';
-      _optTx.txid = _wHash || _optTx.txid;
+      _setOptHash(_optTx, _wHash);
       closeSheet('sh-send');
       toast('✅ Sent '+amt.toFixed(6)+' '+sym);
       save(); renderRecentTxs(); renderAllTxs();
@@ -3853,7 +3872,7 @@ async function _executeSend(){
     var _postCheck = _relayAttempted ? await _verifyPostRelayError(e, _optTx, asset, amt, prep) : { status: 'failed' };
     if(_postCheck.status === 'broadcast'){
       _sendMax = null;
-      _optTx.txid = _postCheck.hash || _optTx.txid;
+      _setOptHash(_optTx, _postCheck.hash);
       closeSheet('sh-send');
       toast('✅ Sent '+amt.toFixed(6)+' '+sym);
       try{save();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
@@ -3864,7 +3883,7 @@ async function _executeSend(){
       // Keep the pending row and deducted balance so a retry can't pay twice.
       _sendMax = null;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
-      var _uMsg = 'Broadcast status uncertain — wait for sync before retrying';
+      var _uMsg = _UNCERTAIN_MSG;
       if(!_locked) openSheet('sh-send');
       var _stU = document.getElementById('send-status');
       if(_stU){ _stU.textContent = '⚠️ '+_uMsg; _stU.style.color = 'var(--yellow)'; }
@@ -3873,7 +3892,7 @@ async function _executeSend(){
       console.warn('doSend uncertain relay:', e);
       return;
     }
-    var _oi = W.transactions.indexOf(_optTx);
+    var _oi = _optIndex(_optTx);
     if(_oi >= 0) W.transactions.splice(_oi, 1);
     W.balances[asset] = avail;
     try{save();}catch(e2){} try{updBals();}catch(e2){} try{renderRecentTxs();}catch(e2){console.warn('[RENDER] recent:',e2.message);} try{renderAllTxs();}catch(e2){console.warn('[RENDER] all:',e2.message);}
@@ -4100,11 +4119,13 @@ async function _checkAddr(a){
 }
 async function _swapReserveCheck(from, to){
   var rule = (from==='ZPH'&&to==='ZSD') ? 'min4' : (from==='ZRS'&&to==='ZPH') ? 'min4' : (from==='ZPH'&&to==='ZRS') ? 'max8' : null;
-  if(!rule) return null;
+  if(!rule && W.reserve) return null;
   var ri;
   try{ ri = await _withTimeout(_wCmd('getReserveInfo', {}), 4000); }catch(e){ return null; }
   if(!ri || !ri.hfVersion) return null;
   var spot = parseFloat(ri.reserveRatio), ma = parseFloat(ri.reserveRatioMa);
+  W.reserve = {rr:spot, rrMa:ma}; swRefresh();
+  if(!rule) return null;
   var vals = [spot, ma].filter(function(v){ return isFinite(v) && v > 0; });
   if(!vals.length) return null;
   var bad = vals.filter(function(v){ return rule==='min4' ? v < 4 : v >= 8; });
@@ -4134,7 +4155,8 @@ async function toggleHistSrc(){
     try{ localStorage.removeItem(_HIST_SRC_KEY); }catch(e){}
     try{
       var bak = JSON.parse(localStorage.getItem(_HIST_LEGACY_KEY) || 'null');
-      if(Array.isArray(bak)){ W.transactions = normTxList(bak); localStorage.removeItem(_HIST_LEGACY_KEY); }
+      if(Array.isArray(bak) && !(W.transactions || []).length) W.transactions = normTxList(bak);   // the current list is newer
+      localStorage.removeItem(_HIST_LEGACY_KEY);
     }catch(e){}
     save(); try{ renderRecentTxs(); renderAllTxs(); }catch(e){}
     updateHistSrcUI(); toast('History: back to the old list', 2500);
@@ -4148,7 +4170,7 @@ async function toggleHistSrc(){
   toast(ok ? 'History rebuilt from wallet records' : 'History will rebuild from wallet records after the next sync', 3500);
 }
 function _buildWalletHistory(list, prevRows, nowSec){
-  function key(a){ return a === 'ZEPH' ? 'ZPH' : a; }
+  var key = _v2Name;
   nowSec = nowSec || Math.floor(Date.now()/1000);
   var prevByHash = {};
   (prevRows || []).forEach(function(t){ if(t && t.txid && !prevByHash[t.txid + t.type]) prevByHash[t.txid + t.type] = t; });
@@ -4195,9 +4217,16 @@ function _buildWalletHistory(list, prevRows, nowSec){
     }
   });
   // Sends made in this app that the wallet doesn't list yet (seconds old) stay until it does.
+  var known = {}, fresh;
+  (prevRows || []).forEach(function(t){ if(t && t.txid) known[t.txid] = 1; });
+  fresh = rows.filter(function(x){ return x.type === 'out' && !known[x.txid]; });
   (prevRows || []).forEach(function(t){
     if(!t || t.type !== 'out' || t.confirmed !== false) return;
     if(t.txid && seen[t.txid]) return;
+    if(!_isTxHash(t.txid)){   // no TX ID came back: the wallet's new record of the same amount is this send
+      var k = fresh.findIndex(function(x){ return x.asset === t.asset && Math.abs(x.amount - t.amount) <= 0.000002 && !(t.sentAt && x.height && x.height < t.sentAt); });
+      if(k >= 0){ if(t.swapTo && !fresh[k].swapTo) fresh[k].swapTo = t.swapTo; fresh.splice(k, 1); return; }
+    }
     if((nowSec - Number(t.timestamp || 0)) > 20*60) return;
     rows.push(t);
   });
@@ -4226,7 +4255,7 @@ async function fillTxids(){
     if(!missing.length && !_histNeedsCheck()) return 0;
     var list = (await _nativeTxMeta(5000)).list;
     if(!list.length) return 0;
-    function key(a){ return a==='ZEPH'?'ZPH':a; }
+    var key = _v2Name;
     var cands = list.map(function(w){
       var o = w.out ? {asset:key(w.out.asset), amt:fromAtoms(w.out.amount)+fromAtoms(w.fee||0),
                        sent:fromAtoms(w.out.amount), fee:fromAtoms(w.fee||0)} : null;
@@ -4293,6 +4322,8 @@ function _pruneOrphanedPending(txs, maxAgeSec){
     var isPlaceholder = (t.confirmed === false && String(t.txid || '').indexOf('pending') === 0 && !_isTxHash(t.txid));
     if(!isPlaceholder) return true;
     var superseded = confirmedOut.some(function(c){
+      // An earlier send of the same amount is a different payment.
+      if(t.sentAt && c.height && c.height < t.sentAt) return false;
       return c.asset === t.asset &&
              Math.abs((c.amount || 0) - (t.amount || 0)) <= 0.05 &&
              Math.abs((c.timestamp || 0) - (t.timestamp || 0)) <= 3 * 3600;
@@ -4632,6 +4663,8 @@ function toggleTxSort(){
     txSearchOpen=false;
     const sb=document.getElementById('hist-search-bar');const sbn=document.getElementById('hist-search-btn');
     if(sb) sb.style.display='none';if(sbn) sbn.style.borderColor='var(--border)';
+    const inp=document.getElementById('hist-search-input');
+    if(inp && inp.value){ inp.value=''; _txPage=0; renderAllTxs(); }   // a hidden search must not keep filtering
   }
 }
 function setTxSort(order,btn){
@@ -5326,7 +5359,7 @@ function swRefresh(){
   function rateTxt(v){ return v > 0 ? ('1 ' + t.tk + ' : ' + (1/v).toFixed(4) + ' ' + f.tk) : '—'; }
   setText('sw-rate', (swFrom === swTo) ? '—' : (rs.spot > 0 ? rateTxt(rs.spot) : 'Waiting for prices…'));
   setText('sw-rate-ma', (swFrom === swTo) ? '—' : (rs.ma > 0 ? rateTxt(rs.ma) : '—'));
-  var R = W.rates || {}, rr = Number(R.rr), rrm = Number(R.rrMa);
+  var R = W.reserve || {}, rr = Number(R.rr), rrm = Number(R.rrMa);
   function pct(v){ return (isFinite(v) && v > 0 && v < 1000) ? Math.round(v*100) + '%' : '—'; }
   setText('sw-rr', pct(rr) + ' / ' + pct(rrm));
   _swGetRows();
@@ -5350,7 +5383,7 @@ var _swRateTimer = null;
 function _swVisible(){ var pg = document.getElementById('page-swap'); return !!pg && !pg.classList.contains('hidden'); }
 function _swLiveTick(){
   if(!_swVisible()){ clearInterval(_swRateTimer); _swRateTimer = null; return; }
-  try{ Promise.resolve(fetchPrices()).then(function(){ if(_swVisible() && !_swBusy) _swRecalc('from'); }).catch(function(){}); }catch(e){}
+  try{ Promise.resolve(fetchPrices()).then(function(){ if(_swVisible() && !_swBusy && (document.activeElement || {}).id !== 'sw-to-amt') _swRecalc('from'); }).catch(function(){}); }catch(e){}
 }
 var _swRsvGen = 0;
 function _swCheckReserveUpfront(){
@@ -5431,10 +5464,12 @@ function swMax(){
 }
 async function swPreview(){
   if(_swBusy || _sending || _locked) return;
-  var f = SW_ASSETS[swFrom], t = SW_ASSETS[swTo];
+  // The menus still work during the checks below, so keep the pair and address the amount was entered for.
+  var from = swFrom, to = swTo, src = swSrc;
+  var f = SW_ASSETS[from], t = SW_ASSETS[to];
   var amtRaw = (document.getElementById('sw-amt').value || '').trim();
   var addr = (document.getElementById('sw-addr').value || '').replace(/\s+/g,'');
-  if(swFrom === swTo || !isValidSwapPair(swFrom, swTo)){
+  if(from === to || !isValidSwapPair(from, to)){
     _swStatus('❌ Unsupported conversion pair — valid pairs are ZPH↔ZSD, ZPH↔ZRS, and ZSD↔ZYS', 'var(--coral)');
     return;
   }
@@ -5458,7 +5493,7 @@ async function swPreview(){
     if(!_ac.valid){ _swStatus('❌ Recipient address checksum is wrong — a character is mistyped', 'var(--coral)'); return; }
   }
   if(!W.wallet || !W.wallet.address){ _swStatus('❌ Wallet not ready', 'var(--coral)'); return; }
-  var avail = (W.balances && W.balances[swFrom]) || 0, lk = _lockedOf(swFrom);
+  var avail = (W.balances && W.balances[from]) || 0, lk = _lockedOf(from);
   if(amt > avail){
     if(lk > 0.000001 && amt <= avail + lk){
       _swStatus(_balHidden()
@@ -5472,12 +5507,13 @@ async function swPreview(){
     return;
   }
   if(!_useWorker || W.scanHeight === 0){ _swStatus('❌ Please sync first', 'var(--coral)'); return; }
-  var _rsv = await _swapReserveCheck(swFrom, swTo);
+  var _rsv = await _swapReserveCheck(from, to);
   if(_swBusy || _sending || _locked) return;
+  if(swFrom !== from || swTo !== to || swSrc !== src){ _swStatus('The swap changed. Press Preview again.', 'var(--coral)'); return; }
   if(_rsv && _rsv.block){ _swStatus('❌ ' + _rsv.msg + ' The network would reject this conversion right now.', 'var(--coral)'); return; }
   if(_rsv){ _swStatus('⚠️ ' + _rsv.msg + ' The network may reject this conversion.', 'var(--coral)'); }
   var r = _swRate(), est = r > 0 ? (amt*r) : 0;
-  _swPending = { from:swFrom, to:swTo, amtRaw:amtRaw, amt:amt, addr:(addr || W.wallet.address), own:!addr, est:est, src:swSrc };
+  _swPending = { from:from, to:to, amtRaw:amtRaw, amt:amt, addr:(addr || W.wallet.address), own:!addr, est:est, src:src };
   var _basis = _swRates().ma > 0 ? 'the less favourable of the spot and 24h average rates, which is what the network uses' : 'the current rate';
   _scTexts('Confirm Swap', 'Conversions are irreversible. The fee below is exact. The converted amount is an estimate at ' + _basis + '; the final rate is set when the transaction is mined.', addr ? 'Send converted funds to' : 'Receive to');
   setText('sc-amt', amt.toFixed(4) + ' ' + f.tk + '  →  ' + (est > 0 ? '≈ ' + est.toFixed(6) + ' ' : '') + t.tk);
@@ -5536,7 +5572,7 @@ async function _executeSwap(){
   if(btn){ btn.disabled = true; btn.textContent = 'Swapping...'; }
   _swStatus('⏳ Converting ' + q.amt.toFixed(4) + ' ' + f.tk + ' to ' + t.tk + '...');
   var _feeN = fromAtoms(prep.fee.toString());
-  var _optTx = {type:'out', asset:q.from, amount:q.amt, fee:_feeN, _feeExact:true, timestamp:Math.floor(Date.now()/1000), txid:'pending'+Date.now(), confirmed:false, swapTo:q.to};
+  var _optTx = {type:'out', asset:q.from, amount:q.amt, fee:_feeN, _feeExact:true, timestamp:Math.floor(Date.now()/1000), txid:'pending'+Date.now(), confirmed:false, sentAt:W.scanHeight||0, swapTo:q.to};
   W.transactions.unshift(_optTx);
   W.balances[q.from] = Math.max(0, avail - q.amt - _feeN);
   try{save();}catch(e){} try{updBals();}catch(e){} try{renderRecentTxs();}catch(e){} try{renderAllTxs();}catch(e){}
@@ -5546,7 +5582,7 @@ async function _executeSwap(){
     await pauseSync();
     if(_locked){
       _discardPrep();
-      var _oiL = W.transactions.indexOf(_optTx);
+      var _oiL = _optIndex(_optTx);
       if(_oiL >= 0) W.transactions.splice(_oiL, 1);
       W.balances[q.from] = avail;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
@@ -5559,7 +5595,7 @@ async function _executeSwap(){
     var txs = (result && result.txs) || [];
     if(!txs.length) throw new Error('The wallet returned no transaction, nothing was converted');
     var hash = (txs[0] && (txs[0].hash || txs[0].txid || txs[0].id)) || '';
-    _optTx.txid = hash || _optTx.txid;
+    _setOptHash(_optTx, hash);
     if(q.own) _addPendSwap(hash, q.from, q.to, q.amt + _feeN, q.est);   // only when the coins come back to this wallet
     var fa = document.getElementById('sw-amt'), ta = document.getElementById('sw-to-amt'), ad = document.getElementById('sw-addr');
     if(fa) fa.value = ''; if(ta) ta.value = ''; if(ad) ad.value = '';
@@ -5571,7 +5607,7 @@ async function _executeSwap(){
   }catch(e){
     var _postCheck = _relayAttempted ? await _verifyPostRelayError(e, _optTx, q.from, q.amt, prep) : { status: 'failed' };
     if(_postCheck.status === 'broadcast'){
-      _optTx.txid = _postCheck.hash || _optTx.txid;
+      _setOptHash(_optTx, _postCheck.hash);
       if(q.own) _addPendSwap(_postCheck.hash, q.from, q.to, q.amt + _feeN, q.est);
       var faB = document.getElementById('sw-amt'), taB = document.getElementById('sw-to-amt'), adB = document.getElementById('sw-addr');
       if(faB) faB.value = ''; if(taB) taB.value = ''; if(adB) adB.value = '';
@@ -5584,14 +5620,14 @@ async function _executeSwap(){
     if(_postCheck.status === 'uncertain'){
       // Keep the pending row and deducted balance so a retry can't pay twice.
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
-      var _uMsg = 'Broadcast status uncertain — wait for sync before retrying';
+      var _uMsg = _UNCERTAIN_MSG;
       _swStatus('⚠️ ' + _uMsg, 'var(--yellow)');
       toast(_uMsg, 6000);
       [15000,45000,90000].forEach(function(ms){ setTimeout(function(){ refreshSentTxStatus(); }, ms); });
       console.warn('swap uncertain relay:', e);
       return;
     }
-    var oi = W.transactions.indexOf(_optTx); if(oi >= 0) W.transactions.splice(oi, 1);
+    var oi = _optIndex(_optTx); if(oi >= 0) W.transactions.splice(oi, 1);
     W.balances[q.from] = avail;
     try{save();}catch(e2){} try{updBals();}catch(e2){} try{renderRecentTxs();}catch(e2){} try{renderAllTxs();}catch(e2){}
     var msg = (e && e.message) || 'Swap failed', low = msg.toLowerCase();
