@@ -27,7 +27,7 @@ function config(name) {
     electronVersion: b.electron,
     electronDownload: { checksums: { [`electron-v${b.electron}-darwin-${b.arch}.zip`]: b.sha256 } },
     directories: { ...build.directories, output: 'dist/' + name },
-    artifactName: 'Aeolus-Wallet-v1.0-' + name + '.${ext}',
+    artifactName: 'Aeolus-Wallet-v1.1-' + name + '.${ext}',
     extraResources: [
       ...build.extraResources,
       { from: 'resources/bin-mac/' + b.bin, to: 'bin', filter: ['aeolus-engine', 'tor'] },

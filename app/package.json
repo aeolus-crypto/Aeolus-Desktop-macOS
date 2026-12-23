@@ -1,8 +1,8 @@
 {
   "name": "aeolus-wallet",
   "productName": "Aeolus Wallet",
-  "version": "1.0.0",
-  "description": "Aeolus Wallet v1.0: a non-custodial Zephyr wallet",
+  "version": "1.1.0",
+  "description": "Aeolus Wallet v1.1: a non-custodial Zephyr wallet",
   "main": "src/main/main.js",
   "license": "UNLICENSED",
   "private": true,
