@@ -1,4 +1,4 @@
-# Aeolus Wallet Desktop (macOS), beta
+# Aeolus Wallet Desktop (macOS), BETA
 
 A non-custodial Zephyr wallet for Macs: PIN or passphrase unlock, encrypted storage backed by the
 macOS Keychain, a fixed list of nodes over TLS, and optional Tor.
