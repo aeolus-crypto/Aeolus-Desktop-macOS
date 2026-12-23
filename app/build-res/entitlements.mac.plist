@@ -7,7 +7,5 @@
   <!-- An ad-hoc signature has no team ID, so without this macOS refuses Electron's own framework. -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
-  <key>com.apple.security.device.camera</key>
-  <true/>
 </dict>
 </plist>

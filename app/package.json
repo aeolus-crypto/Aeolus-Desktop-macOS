@@ -62,10 +62,7 @@
       "entitlementsInherit": "build-res/entitlements.mac.plist",
       "signIgnore": [
         "/Contents/Resources/bin/"
-      ],
-      "extendInfo": {
-        "NSCameraUsageDescription": "Aeolus Wallet uses the camera to scan payment QR codes."
-      }
+      ]
     },
     "dmg": {
       "title": "Aeolus Wallet",

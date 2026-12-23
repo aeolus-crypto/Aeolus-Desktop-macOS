@@ -45,7 +45,7 @@ test('ad-hoc signature with the hardened runtime and only the needed entitlement
   assert.strictEqual(mac.hardenedRuntime, true);
   for (const f of [mac.entitlements, mac.entitlementsInherit]) {
     const keys = [...fs.readFileSync(path.join(APP, f), 'utf8').matchAll(/<key>(.*?)<\/key>/g)].map((m) => m[1]).sort();
-    assert.deepStrictEqual(keys, ['com.apple.security.cs.allow-jit', 'com.apple.security.cs.disable-library-validation', 'com.apple.security.device.camera']);
+    assert.deepStrictEqual(keys, ['com.apple.security.cs.allow-jit', 'com.apple.security.cs.disable-library-validation']);
   }
 });
 

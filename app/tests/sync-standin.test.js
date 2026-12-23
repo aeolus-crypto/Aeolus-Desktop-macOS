@@ -6,7 +6,7 @@ const { spawn } = require('child_process');
 const { Sealer, SealedStore } = require('../src/core/sealed');
 const { Gateway, SYNC_LIMITS } = require('../src/core/gateway');
 
-const noLsof = !fs.existsSync(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof') && 'needs lsof';
+const noLsof = !fs.existsSync('/usr/sbin/lsof') && 'needs lsof';
 
 const fakePlatform = { seal: (b) => Buffer.from(b), unseal: (b) => Buffer.from(b) };
 const store = () => new SealedStore(new Sealer(fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-')), fakePlatform), 'pins');

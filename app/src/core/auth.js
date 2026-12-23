@@ -78,18 +78,18 @@ class NativeAuth {
       }
       if (oldSecret === secret) { this._clearFails(); return { ok: true }; }
     }
-    const pepper = crypto.randomBytes(32).toString('base64'), salt = crypto.randomBytes(16);
-    const tok = NativeAuth.token(secret, pepper, salt, N);
-    this.s.update({ pepper, salt: salt.toString('base64'), verifier: 's1$' + N + '$' + tok.toString('base64'), fails: 0, lock_until: 0 });
+    this._store(secret);
     return { ok: true };
   }
 
-  /** Takes over a secret that has just opened the wallet key, after a PIN change that was cut short. */
-  adopt(secret) {
-    if (!this.enrolled || this.verify(secret)) return;
-    this.s.remove('verifier');
-    this.enroll(secret, secret);
+  _store(secret) {
+    const pepper = crypto.randomBytes(32).toString('base64'), salt = crypto.randomBytes(16);
+    const tok = NativeAuth.token(secret, pepper, salt, N);
+    this.s.update({ pepper, salt: salt.toString('base64'), verifier: 's1$' + N + '$' + tok.toString('base64'), fails: 0, lock_until: 0 });
   }
+
+  /** After a PIN change that was cut short: takes over the secret that opens the wallet key. */
+  adopt(secret) { if (!this.verify(secret)) this._store(secret); }
 
   authorize(secret) {
     const l = this._lockedFor();

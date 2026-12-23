@@ -34,4 +34,4 @@ function weak(s) {
   return false;
 }
 
-module.exports = { MIN, MAX_PIN, MAX_PASS, isPin, isPassphrase, valid, weak };
+module.exports = { valid, weak };

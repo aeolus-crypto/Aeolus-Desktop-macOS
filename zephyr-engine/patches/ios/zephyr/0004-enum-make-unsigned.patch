@@ -1,0 +1,53 @@
+Serialization: std::make_unsigned for enum fields
+
+boost::make_unsigned casts -1 to the enum in a constant expression, which newer clang rejects as an
+error. std::make_unsigned picks an unsigned type of the same size, so the stored bytes do not change.
+Applies after the backports patch.
+
+--- a/src/serialization/binary_archive.h
++++ b/src/serialization/binary_archive.h
+@@ -37,7 +37,7 @@
+ #include <iostream>
+ #include <iterator>
+ #include <boost/endian/conversion.hpp>
+-#include <boost/type_traits/make_unsigned.hpp>
++#include <type_traits>
+ 
+ #include "common/varint.h"
+ #include "span.h"
+@@ -106,7 +106,7 @@
+   template <class T>
+   void serialize_int(T &v)
+   {
+-    serialize_uint(*(typename boost::make_unsigned<T>::type *)&v);
++    serialize_uint(*(typename std::make_unsigned<T>::type *)&v);
+   }
+ 
+   /*! \fn serialize_uint
+@@ -137,7 +137,7 @@
+   template <class T>
+   void serialize_varint(T &v)
+   {
+-    serialize_uvarint(*(typename boost::make_unsigned<T>::type *)(&v));
++    serialize_uvarint(*(typename std::make_unsigned<T>::type *)(&v));
+   }
+ 
+   template <class T>
+@@ -190,7 +190,7 @@
+   template <class T>
+   void serialize_int(T v)
+   {
+-    serialize_uint(static_cast<typename boost::make_unsigned<T>::type>(v));
++    serialize_uint(static_cast<typename std::make_unsigned<T>::type>(v));
+   }
+   template <class T>
+   void serialize_uint(T v)
+@@ -213,7 +213,7 @@
+   template <class T>
+   void serialize_varint(T &v)
+   {
+-    serialize_uvarint(*(typename boost::make_unsigned<T>::type *)(&v));
++    serialize_uvarint(*(typename std::make_unsigned<T>::type *)(&v));
+   }
+ 
+   template <class T>

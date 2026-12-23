@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('Capacitor', {
   Plugins: { ZephyrWallet, SecureStorage },
 });
 
-let bio = { available: false, enabled: false, name: 'Fingerprint' };
+let bio = { available: false, enabled: false };
 try { bio = ipcRenderer.sendSync('bio-state-sync') || bio; } catch (_) {}
 ipcRenderer.on('bio-state', (_e, s) => { bio = s; window.dispatchEvent(new Event('aeolus-bio')); });
 
@@ -67,14 +67,10 @@ for (const ch of Object.keys(desktopListeners)) {
 
 contextBridge.exposeInMainWorld('AeolusDesktop', {
   info: () => sh('desktopInfo'),
-  bioName: () => bio.name || 'Fingerprint',
   setTorMode: (m) => sh('setTorMode', m === 'all' || m === 'off' ? m : 'onion'),
   torInfo: () => sh('torInfo'),
-  nodeSecurity: () => sh('nodeSecurity'),
   nodeKeys: () => sh('nodeKeys'),
   trustNodeKey: (host, port, spki) => sh('trustNodeKey', { host: String(host), port: Number(port), spki: String(spki) }),
-  forgetNodeKey: (host, port) => sh('forgetNodeKey', { host: String(host), port: Number(port) }),
-  cancelBiometric: () => sh('cancelBiometric'),
   minimize: () => sh('minimize'),
   maximize: () => sh('maximize'),
   close: () => sh('close'),

@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test');
-const noLsof = !require('fs').existsSync(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof') && 'needs lsof';
+const noLsof = !require('fs').existsSync('/usr/sbin/lsof') && 'needs lsof';
 const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
@@ -84,8 +84,6 @@ test('self-signed node: unknown key waits for approval, approved key works, chan
   const ok2 = await g._tls(await rawTo(port), up);
   assert.strictEqual(ok2.secure, 'pinned');
   ok2.sock.destroy();
-  g.forgetKey('localhost', port);
-  await assert.rejects(g._tls(await rawTo(port), up), /doesn.t know/);
   await close(s2);
 });
 
@@ -179,16 +177,51 @@ test('loopback ports serve only the allowed processes', { skip: noLsof }, async 
   await close(echo);
 });
 
-test('loopback peer check reads lsof output and fails closed', async () => {
-  const { ownsClientSocket, peerAllowed } = require('../src/core/loopback');
-  const out = 'p41\nf20\nn127.0.0.1:5555->127.0.0.1:40000\np42\nf7\nn127.0.0.1:40000->127.0.0.1:5555\n';
-  assert.strictEqual(ownsClientSocket(out, [42], 40000, 5555), true);
-  assert.strictEqual(ownsClientSocket(out, [41], 40000, 5555), false, 'the server side of the link is not the client');
-  assert.strictEqual(ownsClientSocket(out, [42], 4000, 5555), false);
+test('loopback peer check: only an allowed process that holds the other end', async () => {
+  const { peerAllowed } = require('../src/core/loopback');
+  const APP = 41, ENGINE = 42, waits = [0, 1];
+  const ours = 'p41\nf20\nn127.0.0.1:5555->127.0.0.1:40000\n';
+  const out = ours + 'p42\nf7\nn127.0.0.1:40000->127.0.0.1:5555\n';
   const sock = { remoteAddress: '127.0.0.1', remotePort: 40000, localPort: 5555 };
-  assert.strictEqual(await peerAllowed(sock, [42], { list: async () => out }), true);
-  assert.strictEqual(await peerAllowed(sock, [42], { list: async () => '' }), false);
-  assert.strictEqual(await peerAllowed(sock, [42], { list: async () => { throw new Error('no lsof'); } }), false);
-  assert.strictEqual(await peerAllowed(sock, [null, undefined], { list: async () => out }), false);
-  assert.strictEqual(await peerAllowed({ ...sock, remoteAddress: '192.168.1.5' }, [42], { list: async () => out }), false);
+  const ask = (o, pids = [APP, ENGINE], s = sock) => peerAllowed(s, () => pids, { waits, list: typeof o === 'function' ? o : async () => o });
+  assert.strictEqual(await ask(out), true);
+  assert.strictEqual(await ask(ours), false, 'the client is another program');
+  assert.strictEqual(await ask(ours + 'p99\nf7\nn127.0.0.1:40000->127.0.0.1:5555\n'), false);
+  assert.strictEqual(await ask(out.replace(/40000/g, '4000')).catch(() => false), false);
+  assert.strictEqual(await ask(out, [null, undefined]), false);
+  assert.strictEqual(await ask(out, [APP, ENGINE], { ...sock, remoteAddress: '192.168.1.5' }), false);
+  let n = 0;
+  assert.strictEqual(await ask(async () => (n++ ? out : ours)), true, 'the client shows up on the second look');
+  const pids = [[APP, null], [APP, ENGINE]];
+  assert.strictEqual(await peerAllowed(sock, () => pids.shift(), { waits, list: async (p) => (p.includes(ENGINE) ? out : ours) }), true, 'the engine pid is read again');
+  await assert.rejects(ask(''), /could not confirm/);
+  await assert.rejects(ask(async () => { throw new Error('ENOENT'); }), /lsof: ENOENT/);
+});
+
+test('when lsof does not work the connection is refused and the reason is shown', async () => {
+  const { g, echo, count } = await echoGateway({ allowedPids: () => [process.pid], peerAllowed: async () => { throw new Error('lsof: ENOENT'); } });
+  await assert.rejects(g.post('https://node.lateo.dev:443/json_rpc', {}, 3000), /lsof: ENOENT/);
+  assert.strictEqual(count(), 0);
+  g.reset();
+  await close(echo);
+});
+
+// The one check that can't run off a Mac: lsof must see the sockets of the real, hardened engine.
+const ENGINE = path.join(__dirname, '..', 'resources', 'bin-mac', process.arch, 'aeolus-engine');
+test('the real engine is let through to the node', { skip: process.platform !== 'darwin' || !fs.existsSync(ENGINE) ? 'needs a Mac and a built engine' : false }, async () => {
+  const { Engine } = require('../src/main/engine');
+  const engine = new Engine(ENGINE);
+  const { g, echo, count } = await echoGateway({ allowedPids: () => [process.pid, engine.proc && engine.proc.pid] });
+  try {
+    const { mnemonic } = await engine.call('keys');
+    await engine.call('create', { config: JSON.stringify({ password: 'test', networkType: 0, restoreHeight: 0, mnemonic }) });
+    await engine.call('set_daemon', { uri: await g.localBase('https://node.lateo.dev:443') });
+    engine.call('sync').catch(() => {});
+    for (let i = 0; i < 100 && !count(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(count() > 0, 'the engine was refused');
+  } finally {
+    engine.stop();
+    g.reset();
+    await close(echo);
+  }
 });

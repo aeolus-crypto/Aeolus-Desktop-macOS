@@ -45,4 +45,4 @@ function pageFile(www, address) {
   return file.startsWith(www + path.sep) ? pathToFileURL(file).href : null;
 }
 
-module.exports = { install, pageFile, debugSwitchesGiven };
+module.exports = { install, pageFile };

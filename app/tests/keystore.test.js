@@ -45,7 +45,7 @@ function make(dir) {
   const engine = new FakeEngine();
   const w = new WalletPlugin({
     engine, gateway: { localBase: async () => '' }, tor: null, auth: new NativeAuth(authStore, () => false),
-    vault, dataDir: dir, emit: () => {}, log: () => {}, sealer, stores: [authStore, vault, web],
+    vault, dataDir: dir, emit: () => {}, log: () => {}, sealer, page: web, stores: [authStore, vault, web],
   });
   return { w, engine, vault, sealer, web };
 }
@@ -268,21 +268,21 @@ test('a PIN change cut short goes back to the old PIN everywhere', async () => {
   const { w, web } = await setUpWallet(dir);
   await w.unlock({ pin: PIN });
   web.update({ zw_pin_hash: 'old', zw_enc_mnemonic: 'old' });
-  w.holdSecrets(web, 'pin');
+  w.holdSecrets('pin');
   web.update({ zw_pin_hash: 'new', zw_enc_mnemonic: 'new', zw_pin_mode: 'pin8' });
   assert.ok(w.auth.enroll(NEW_PIN, PIN).ok);   // killed before the wallet key was wrapped again
 
   const b = make(dir);
-  b.w.restoreHeld(b.web);
+  b.w.restoreHeld();
   assert.deepStrictEqual(['zw_pin_hash', 'zw_enc_mnemonic', 'zw_pin_mode'].map((k) => b.web.get(k)), ['old', 'old', 'pin']);
   assert.ok((await b.w.unlock({ pin: PIN })).ok);
   assert.ok(b.w.authorizeSend({ pin: PIN }).ok);
 
-  b.w.holdSecrets(b.web, 'pin');
+  b.w.holdSecrets('pin');
   b.web.set('zw_pin_hash', 'new');
   assert.ok(b.w.enrollSendPin({ pin: NEW_PIN, oldPin: PIN }).ok);
   const c = make(dir);
-  c.w.restoreHeld(c.web);
+  c.w.restoreHeld();
   assert.strictEqual(c.web.get('zw_pin_hash'), 'new', 'a finished change is kept');
   assert.ok((await c.w.unlock({ pin: NEW_PIN })).ok);
 });
@@ -297,4 +297,77 @@ test('a write that fails keeps the old file, the old values and no temporary fil
   assert.strictEqual(vault.get('a'), 1);
   assert.strictEqual(make(dir).vault.get('a'), 1);
   assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'secure')).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('a PIN change that fails at any write leaves one PIN that unlocks and sends', async () => {
+  const PAGE = { [PIN]: 'old', [NEW_PIN]: 'new' };
+  const real = fs.renameSync;
+  for (const crash of [true, false]) {
+    for (let failAt = 1; ; failAt++) {
+      const dir = tmp();
+      const { w, web } = await setUpWallet(dir);
+      const save = (pin) => { for (const k of ['zw_enc_mnemonic', 'zw_enc_viewkey', 'zw_pin_hash']) web.set(k, PAGE[pin]); };
+      save(PIN);
+      await w.unlock({ pin: PIN });
+      let writes = 0, failed = false, changed = false;
+      fs.renameSync = (...a) => { if (++writes === failAt || (crash && failed)) { failed = true; throw new Error('disk'); } return real(...a); };
+      try {
+        w.holdSecrets('pin');
+        save(NEW_PIN);
+        changed = w.enrollSendPin({ pin: NEW_PIN, oldPin: PIN }).ok;
+      } catch (_) { if (!crash) save(PIN); } finally { fs.renameSync = real; }
+      const where = (crash ? 'crash' : 'error') + ' at write ' + failAt;
+      const check = async (s) => {
+        const good = PAGE[PIN] === s.web.get('zw_pin_hash') ? PIN : NEW_PIN;
+        assert.strictEqual(s.web.get('zw_enc_mnemonic'), PAGE[good], where);
+        assert.strictEqual((await s.w.unlock({ pin: good === PIN ? NEW_PIN : PIN })).ok, false, where);
+        assert.ok((await s.w.unlock({ pin: good })).ok, where);
+        assert.ok(s.w.authorizeSend({ pin: good }).ok, where);
+      };
+      if (!crash) {
+        assert.ok(w.authorizeSend({ pin: changed ? NEW_PIN : PIN }).ok, where + ', without a restart');
+        await check({ w, web });
+      }
+      const b = make(dir);
+      b.w.restoreHeld();
+      await check(b);
+      if (!failed) break;
+    }
+  }
+});
+
+test('deleting removes copies left by a crash; a failed rebuild keeps the wallet', async () => {
+  const dir = tmp();
+  const { w, vault } = await setUpWallet(dir);
+  await w.unlock({ pin: PIN });
+  await assert.rejects(w.openWallet({ config: { primaryAddress: 'x' }, expectAddress: 'other' }), /No wallet keys/);
+  assert.ok(w.hasWallet);
+  const left = [path.join(dir, 'zephyr', 'keys.bin.0a1b.tmp'), path.join(dir, 'zephyr', 'cache.bin.0a1b.tmp'), vault.file + '.0a1b.tmp'];
+  for (const f of left) fs.writeFileSync(f, 'x');
+  await w.wipe();
+  assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'zephyr')), []);
+  for (const f of left) assert.ok(!fs.existsSync(f), f);
+});
+
+test('a wallet the engine would refuse to open again is not saved over the good copy', async () => {
+  const cpp = fs.readFileSync(path.join(__dirname, '..', '..', 'engine', 'aeolus_engine_main.cpp'), 'utf8');
+  assert.match(cpp, /kMaxKeysB64 = 1u << 20;/);
+  assert.match(cpp, /kMaxCacheB64 = 46u << 20;/);
+  const { w, engine } = await setUpWallet(tmp());
+  await w.unlock({ pin: PIN });
+  await w.openWallet({ config: { mnemonic: 'seed words' } });
+  const good = fs.readFileSync(w.cacheFile);
+  const call = engine.call;
+  engine.call = async function (m, p) { return m === 'get_data' ? { keys: 'AAAA', cache: 'A'.repeat((46 << 20) + 4) } : call.call(this, m, p); };
+  await w.closeWallet();
+  assert.deepStrictEqual(fs.readFileSync(w.cacheFile), good);
+});
+
+test('writeAtomic writes everything when the system writes in small pieces', () => {
+  const { writeAtomic } = require('../src/core/sealed');
+  const file = path.join(tmp(), 'x'), data = Buffer.from('a longer text');
+  const write = fs.writeSync;
+  fs.writeSync = (fd, b, off = 0, len = b.length - off, pos = null) => write(fd, b, off, Math.min(3, len), pos);
+  try { writeAtomic(file, data); } finally { fs.writeSync = write; }
+  assert.deepStrictEqual(fs.readFileSync(file), data);
 });

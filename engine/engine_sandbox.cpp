@@ -1,4 +1,3 @@
-// See engine_sandbox.h.
 #include "engine_sandbox.h"
 
 #include <cerrno>

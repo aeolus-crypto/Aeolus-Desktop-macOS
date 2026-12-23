@@ -16,7 +16,8 @@ case "$A" in
   *) echo "usage: $0 <arm64|x86_64>" >&2; exit 2 ;;
 esac
 [ "$(uname -s)" = Darwin ] || { echo "macos/build_engine.sh runs on macOS" >&2; exit 2; }
-for t in cmake pkg-config xcrun shasum curl git make; do
+xcode-select -p >/dev/null 2>&1 || { echo "install Apple's command line tools first: xcode-select --install" >&2; exit 2; }
+for t in cmake pkg-config xcrun shasum curl git make perl python3; do
   command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 2; }
 done
 
@@ -26,7 +27,13 @@ P="$WORK/prefix-$A-$MACOS_MIN"                # static dependency prefix (kept b
 BLD="$WORK/deps-build-$A-$MACOS_MIN"
 NP="$(sysctl -n hw.ncpu)"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
+for d in "$ROOT" "$SDK"; do
+  case "$d" in *[[:space:]]*) echo "the build can't use a path with spaces: $d" >&2; exit 2 ;; esac
+done
 CLANG="$(xcrun -f clang)"; CLANGXX="$(xcrun -f clang++)"
+# Compiler and linker settings that Homebrew suggests exporting would pull its libraries into the build.
+unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH
+unset CMAKE_PREFIX_PATH CMAKE_GENERATOR CMAKE_TOOLCHAIN_FILE BOOST_ROOT
 export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN"
 export SDKROOT="$SDK"
 # Only the prefix: never Homebrew's or MacPorts' copies of these libraries.
@@ -47,7 +54,7 @@ fetch() {  # <file> <sha256> <urls>
   rm -f "$SRC/$FILE"
   for U in $URLS; do
     echo "fetch $U"
-    curl --proto '=https' --tlsv1.2 -fL --retry 3 --connect-timeout 30 -o "$SRC/$FILE.part" "$U" || continue
+    curl --proto '=https' --tlsv1.2 -fL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o "$SRC/$FILE.part" "$U" || continue
     if echo "$SHA  $SRC/$FILE.part" | shasum -a 256 -c --quiet - 2>/dev/null; then mv "$SRC/$FILE.part" "$SRC/$FILE"; return 0; fi
     echo "sha256 MISMATCH for $U" >&2; rm -f "$SRC/$FILE.part"
   done
@@ -64,7 +71,6 @@ fetch "$EXPAT_FILE" "$EXPAT_SHA256" "$EXPAT_URLS"
 fetch "$UNBOUND_FILE" "$UNBOUND_SHA256" "$UNBOUND_URLS"
 fetch "$ZEROMQ_FILE" "$ZEROMQ_SHA256" "$ZEROMQ_URLS"
 fetch "$BOOST_FILE" "$BOOST_SHA256" "$BOOST_URLS"
-# pinned zephyr + zephyr-cpp (by commit) with the security backports and the iOS/macOS patch layer
 # The stamp is written last, so an interrupted setup can't leave a tree without the security patches.
 Z="$ROOT/zephyr-engine"
 STAMP="$(cd "$Z" && find pins.env patches -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256)"
@@ -74,9 +80,12 @@ if [ "$(cat "$Z/work/.patched" 2>/dev/null)" != "$STAMP" ]; then
   echo "$STAMP" > "$Z/work/.patched"
 fi
 
-STAMP="$P/.complete-$(cat "$ROOT/macos/deps.env" "$0" | shasum -a 256 | cut -c1-16)"
+ZB="$Z/work/build/zephyr-macos-$A-$MACOS_MIN"
+EB="$WORK/engine-build-$A-$MACOS_MIN"
+# The path counts because the .pc files and the CMake caches hold it.
+STAMP="$P/.complete-$( (echo "$ROOT"; cat "$ROOT/macos/deps.env" "$0") | shasum -a 256 | cut -c1-16)"
 if [ ! -f "$STAMP" ]; then
-  rm -rf "$P" "$BLD"; mkdir -p "$P" "$BLD"
+  rm -rf "$P" "$BLD" "$ZB" "$EB"; mkdir -p "$P" "$BLD"
   (
     export CC="$CLANG $TARGET_FLAGS" CXX="$CLANGXX $TARGET_FLAGS"
     export CFLAGS="$HARD $MAP" CXXFLAGS="$HARD $MAP" LDFLAGS="$TARGET_FLAGS"
@@ -91,7 +100,8 @@ if [ ! -f "$STAMP" ]; then
       -DCMAKE_OSX_SYSROOT="$SDK" -DCMAKE_C_COMPILER="$CLANG" -DCMAKE_CXX_COMPILER="$CLANGXX" \
       -DEXPAT_SHARED_LIBS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF \
       -DEXPAT_BUILD_DOCS=OFF -DEXPAT_BUILD_FUZZERS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON >/dev/null
-    cmake --build "$D/b" -j"$NP" >/dev/null && cmake --install "$D/b" >/dev/null
+    cmake --build "$D/b" -j"$NP" >/dev/null
+    cmake --install "$D/b" >/dev/null
     D=$(unpack "$UNBOUND_FILE"); (cd "$D" && ./configure -q --host="$HOST" --prefix="$P" --disable-shared --enable-static \
         --with-pic --with-libunbound-only --with-ssl="$P" --with-libexpat="$P" --with-libevent=no --without-pyunbound \
         --without-pythonmodule --disable-flto --with-pthreads --sysconfdir=/etc && make -j"$NP" >/dev/null && make install >/dev/null)
@@ -102,7 +112,7 @@ if [ ! -f "$STAMP" ]; then
     # b2 itself is built for this Mac; the libraries for the target architecture
     D=$(unpack "$BOOST_FILE"); (cd "$D" && unset CC CXX CFLAGS CXXFLAGS LDFLAGS && ./bootstrap.sh --with-toolset=clang --without-icu \
         --with-libraries=chrono,date_time,filesystem,locale,program_options,regex,serialization,system,thread >/dev/null &&
-      ./b2 -j"$NP" -d0 toolset=clang target-os=darwin architecture="$B2ARCH" address-model=64 variant=release \
+      ./b2 -j"$NP" -d0 --ignore-site-config --user-config= toolset=clang target-os=darwin architecture="$B2ARCH" address-model=64 variant=release \
         link=static runtime-link=shared threading=multi cxxstd=17 --layout=system boost.locale.icu=off boost.locale.iconv=on \
         cxxflags="$HARD $MAP $TARGET_FLAGS" cflags="$HARD $MAP $TARGET_FLAGS" linkflags="$TARGET_FLAGS" --prefix="$P" install)
   )
@@ -116,7 +126,6 @@ COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$A" -DCMAKE_OSX_DE
   -DCMAKE_IGNORE_PREFIX_PATH="$IGNORE_PREFIXES" -DCMAKE_PREFIX_PATH="$P" -DOPENSSL_ROOT_DIR="$P"
   -DOPENSSL_USE_STATIC_LIBS=ON -DBOOST_ROOT="$P" -DBoost_NO_SYSTEM_PATHS=ON -DBoost_USE_STATIC_LIBS=ON
   -DBoost_NO_BOOST_CMAKE=ON)
-ZB="$ROOT/zephyr-engine/work/build/zephyr-macos-$A-$MACOS_MIN"
 # NO_AES on arm64: Apple clang's ARMv8 slow-hash path gave unstable results on iOS.
 # No Ledger/HID support: the wallet never opens a device.
 cmake -S "$ROOT/zephyr-engine/work/zephyr" -B "$ZB" "${COMMON[@]}" -DBUILD_TESTS=OFF -DUSE_CCACHE=OFF \
@@ -126,7 +135,6 @@ cmake -S "$ROOT/zephyr-engine/work/zephyr" -B "$ZB" "${COMMON[@]}" -DBUILD_TESTS
 make -C "$ZB" -j"$NP" wallet cryptonote_protocol >/dev/null
 
 . "$ROOT/zephyr-engine/pins.env"
-EB="$WORK/engine-build-$A-$MACOS_MIN"
 SOURCES="zephyr $ZEPHYR_TAG ${ZEPHYR_SHA:0:12}, zephyr-cpp ${ZEPHYR_CPP_SHA:0:12}, backports on, desktop Darwin-$A"
 cmake -S "$ROOT/engine" -B "$EB" "${COMMON[@]}" -DZEPHYR_CPP="$ROOT/zephyr-engine/work/zephyr-cpp" \
   -DZEPHYR_SRC="$ROOT/zephyr-engine/work/zephyr" -DZEPHYR_BUILD="$ZB" -DZIOS_SOURCES="$SOURCES" \
@@ -135,6 +143,7 @@ cmake --build "$EB" -j"$NP" >/dev/null
 
 BIN="$ROOT/app/resources/bin-mac/${BIN_NAME:-$OUTA}"
 mkdir -p "$BIN"
+rm -f "$BIN/aeolus-engine" "$BIN/BUILDINFO-engine"
 install -m 0755 "$EB/aeolus-engine" "$BIN/aeolus-engine"
 strip "$BIN/aeolus-engine"
 # Ad hoc signature so the binary runs for the checks below; packaging re-signs it with the hardened runtime.

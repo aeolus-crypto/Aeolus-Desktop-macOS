@@ -27,11 +27,9 @@ function create({ app, safeStorage, resourcesBin }) {
     unseal(blob) { return Buffer.from(safeStorage.decryptString(Buffer.from(blob)), 'base64'); },
 
     biometric: {
-      name: 'Touch ID',
       async refresh() { return false; },
       available() { return false; },
       async verify() { return 'unavailable'; },
-      cancel() {},
     },
   };
   return platform;

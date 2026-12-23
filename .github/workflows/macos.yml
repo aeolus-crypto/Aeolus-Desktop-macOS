@@ -1,0 +1,40 @@
+name: macOS app
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: apple-silicon, runner: macos-15 }
+          - { target: intel, runner: macos-15-intel }
+          - { target: intel-macos12, runner: macos-15-intel }
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: command -v pkg-config || brew install pkgconf
+      - uses: actions/cache@v4
+        with:
+          path: |
+            macos/work/sources
+            macos/work/prefix-*
+          key: macos-deps-${{ matrix.target }}-${{ hashFiles('macos/deps.env', 'macos/build_engine.sh') }}
+      - run: ./build-${{ matrix.target }}.sh
+      - run: macos/check_app.sh app/dist/${{ matrix.target }}/*.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aeolus-wallet-${{ matrix.target }}
+          path: |
+            app/dist/${{ matrix.target }}/*.dmg
+            app/dist/${{ matrix.target }}/*.sha256
+            app/resources/bin-mac/*/BUILDINFO*
+            macos/work/check

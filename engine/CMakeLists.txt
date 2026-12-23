@@ -38,8 +38,6 @@ endif()
 if(NOT ZMQ_FOUND)
   find_library(ZMQ_LIBRARIES zmq REQUIRED)
 endif()
-# Ledger support in zephyr's device layer (the wallet never opens a device, but it links)
-pkg_check_modules(HIDAPI hidapi-libusb)
 
 add_executable(aeolus-engine
   aeolus_engine_main.cpp
@@ -114,6 +112,10 @@ endif()
 if(AEOLUS_STATIC_DEPS)
   # static archives: pkg-config --static flags (with -L to the prefix and Libs.private), and OpenSSL
   # after unbound, which needs it
+  if(APPLE)
+    # libzmq.pc names GNU libstdc++, which the macOS SDK doesn't have.
+    list(REMOVE_ITEM ZMQ_STATIC_LDFLAGS -lstdc++)
+  endif()
   set(DEP_LIBS ${SODIUM_STATIC_LDFLAGS} ${UNBOUND_STATIC_LDFLAGS} ${ZMQ_STATIC_LDFLAGS} OpenSSL::SSL OpenSSL::Crypto)
 else()
   set(DEP_LIBS ${SODIUM_LIBRARIES} ${UNBOUND_LIBRARIES} ${ZMQ_LIBRARIES})
@@ -129,7 +131,7 @@ target_link_libraries(aeolus-engine PRIVATE
   ${ZEPHYR_LINK}
   ${Boost_LIBRARIES}
   OpenSSL::SSL OpenSSL::Crypto
-  ${DEP_LIBS} ${HIDAPI_LIBRARIES}
+  ${DEP_LIBS}
   Threads::Threads ${CMAKE_DL_LIBS}
 )
 # macos/check_hardening.sh verifies the result.

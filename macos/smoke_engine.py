@@ -20,9 +20,15 @@ class Engine:
         if platform.machine() == "arm64" and "x86_64" in subprocess.run(
                 ["lipo", "-archs", path], capture_output=True, text=True).stdout:
             cmd = ["arch", "-x86_64", path]
+        self.translated = cmd[0] == "arch"
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.next_id = 0
-        self.ready = self.read()
+        timer = threading.Timer(120, self.p.kill)
+        timer.start()
+        try:
+            self.ready = self.read()
+        finally:
+            timer.cancel()
 
     def read(self):
         line = self.p.stdout.readline()
@@ -62,7 +68,10 @@ d = e.ready.get("d", {})
 print("ready: version %s, sandbox %s" % (d.get("version"), json.dumps(d.get("sandbox"))))
 check(e.ready.get("ev") == "ready", "ready event")
 sb = d.get("sandbox", {})
-check(sb.get("dumpable") is False, "debugger attach denied (PT_DENY_ATTACH)")
+if e.translated and sb.get("dumpable") is not False:
+    print("  note  debugger protection can't be checked under Rosetta")
+else:
+    check(sb.get("dumpable") is False, "debugger attach denied (PT_DENY_ATTACH)")
 check(sb.get("coreLimitZero") is True, "core dumps off")
 check(sb.get("crashHandler") is True, "crash handler")
 check(sb.get("seatbelt") is True, "Seatbelt profile (no exec)")

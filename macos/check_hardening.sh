@@ -10,6 +10,7 @@ ok()  { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=1; }
 echo "$B"
 ARCHS="$(lipo -archs "$B" 2>/dev/null)" || { echo "not a Mach-O file: $B" >&2; exit 2; }
+ARCHS="${ARCHS% }"
 [ "$ARCHS" = "$A" ] && ok "architecture $A" || bad "architecture (got: $ARCHS, want: $A)"
 H="$(otool -hv "$B")"
 grep -q 'EXECUTE' <<<"$H" && ok "executable" || bad "not an executable"

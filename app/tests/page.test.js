@@ -16,6 +16,7 @@ test('amount boxes hand the typed text to cleanAmountStr, so 1,5 is 1.5 and not 
   for (const id of ['send-amt', 'sw-amt', 'sw-to-amt']) assert.match(html, new RegExp('<input id="' + id + '" type="text"'));
   const clean = vm.runInNewContext('(' + fnSrc('cleanAmountStr') + ')');
   assert.equal(clean('1,5'), '1.5');
+  assert.equal(clean('0,500'), '0.500');
   assert.equal(clean('1,234.56'), '1234.56');
   assert.equal(clean('0.12345678'), '0.123456');
 });
@@ -43,4 +44,19 @@ test('a cancelled review never discards the review that replaced it', async () =
 
 test('Copy TX ID uses the bridge, so the copy is cleared later', () => {
   assert.doesNotMatch(fnSrc('copyTxidFromRow'), /navigator\.clipboard/);
+});
+
+test('an engine that dies during a broadcast leaves the send uncertain, so a retry cannot pay twice', () => {
+  const uncertain = vm.runInNewContext('(' + fnSrc('_isUncertainRelayErr') + ')');
+  for (const m of ['Wallet engine stopped', 'Wallet engine timed out (relay_prepared)', 'Wallet engine sent a malformed reply', 'timeout']) assert.equal(uncertain(new Error(m)), true, m);
+  assert.equal(uncertain(new Error('This send expired — review it again')), false);
+});
+
+test('a start height above the chain tip is refused', async () => {
+  const ctx = vm.createContext({ _askTip: async () => 1000 });
+  vm.runInContext(fnSrc('_heightTooHigh'), ctx);
+  assert.equal(await ctx._heightTooHigh(1000), '');
+  assert.match(await ctx._heightTooHigh(1001), /1,000/);
+  ctx._askTip = async () => { throw new Error('offline'); };
+  assert.equal(await ctx._heightTooHigh(1001), '');
 });

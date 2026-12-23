@@ -18,7 +18,6 @@
     recv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
     hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
     lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
-    finger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 6.5A6 6 0 0 1 18 11c0 1.5-.1 3-.4 4.4"/><path d="M6 9.5A6 6 0 0 0 6 11c0 2-.5 3.8-1.4 5.3"/><path d="M15 11c0 3-.6 6-1.8 8.4"/><path d="M9 11a3 3 0 0 1 6 0"/><path d="M4.2 7.5A9 9 0 0 1 20.8 9"/></svg>',
   };
 
   function chrome() {
@@ -37,17 +36,6 @@
 
     document.body.appendChild(el('div', { id: 'dsk-cover' }, 'Aeolus Wallet'));
     D.on && D.on('privacy', function (on) { $('dsk-cover').classList.toggle('on', !!on); });
-
-    var bio = el('div', { id: 'dsk-bio' }, '<div class="b"><div class="ring">' + ICON.finger + '</div>' +
-      '<div style="font-size:17px;font-weight:700" id="dsk-bio-t">Touch the fingerprint reader</div>' +
-      '<div style="font-size:12.5px;color:var(--muted);margin-top:6px">Verified by your system\u2019s fingerprint service</div>' +
-      '<button id="dsk-bio-c">Use PIN instead</button></div>');
-    document.body.appendChild(bio);
-    $('dsk-bio-c').addEventListener('click', function () { D.cancelBiometric && D.cancelBiometric(); bio.classList.remove('on'); });
-    D.on && D.on('bio-prompt', function (s) {
-      bio.classList.toggle('on', !!(s && s.open));
-      if (s && s.open) $('dsk-bio-t').textContent = s.send ? 'Touch the reader to confirm' : 'Touch the reader to unlock';
-    });
   }
 
   var TABS = [
@@ -220,34 +208,7 @@
   function chainPage() {
     var app = $('app');
     var p = el('div', { class: 'page hidden', id: 'page-chain' });
-    p.innerHTML = '<div class="ph"><div><h2>Network</h2><div style="font-size:12.5px;color:var(--muted);margin-top:4px" id="ch-sub">Zephyr mainnet</div></div>' +
-      '<button class="pill" id="ch-refresh">Refresh</button></div>' +
-      '<div class="scroll" style="padding-bottom:28px">' +
-      '<div class="dsk-err" id="ch-err"></div>' +
-      '<div class="dsk-grid">' +
-      tile('hero', 'Block height', 'ch-height', 'ch-height-u') +
-      tile('', 'Network hashrate', 'ch-hash', 'ch-hash-u') +
-      tile('', 'Difficulty', 'ch-diff', 'ch-diff-u') +
-      tile('', 'Mempool', 'ch-pool', 'ch-pool-u') +
-      tile('', 'Last block', 'ch-age', 'ch-age-u') +
-      tile('', 'Block reward', 'ch-reward', 'ch-reward-u') +
-      tile('', 'Peers', 'ch-peers', 'ch-peers-u') +
-      tile('', 'Node version', 'ch-ver', 'ch-ver-u') +
-      '</div>' +
-      '<div class="dsk-sec">Djed reserve</div>' +
-      '<div class="dsk-grid">' + tile('hero', 'Reserve ratio', 'ch-rr', 'ch-rr-u', '<div class="dsk-bar"><i id="ch-rr-bar" style="width:0"></i></div>') +
-      tile('', 'ZSD in circulation', 'ch-zsd', 'ch-zsd-u') + tile('', 'ZRS in circulation', 'ch-zrs', 'ch-zrs-u') + '</div>' +
-      '<div class="dsk-sec">Oracle prices (USD)</div>' +
-      '<div class="dsk-grid">' + tile('', 'ZPH', 'ch-p-zph', '') + tile('', 'ZSD', 'ch-p-zsd', '') + tile('', 'ZRS', 'ch-p-zrs', '') + tile('', 'ZYS', 'ch-p-zys', '') + '</div>' +
-      '<div class="dsk-sec">Latest blocks</div>' +
-      '<div class="dsk-blocks card" style="padding:0" id="ch-blocks"><div class="row h"><span>Height</span><span>Hash</span><span>Txs</span><span>Age</span></div></div>' +
-      '</div>';
     app.appendChild(p);
-    $('ch-refresh').addEventListener('click', loadChain);
-  }
-  function tile(cls, k, id, uid, extra) {
-    return '<div class="dsk-tile ' + cls + '"><div class="k">' + k + '</div><div class="v" id="' + id + '">—</div>' +
-      (uid ? '<div class="u" id="' + uid + '"></div>' : '') + (extra || '') + '</div>';
   }
   function set(id, v) { var e = $(id); if (e) e.textContent = v; }
   function fmtN(n) { return Number(n || 0).toLocaleString(); }
@@ -255,12 +216,6 @@
     var u = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s'], i = 0;
     while (h >= 1000 && i < u.length - 1) { h /= 1000; i++; }
     return h.toFixed(2) + ' ' + u[i];
-  }
-  function ago(ts) {
-    var s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-    if (s < 60) return s + 's ago';
-    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's ago';
-    return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm ago';
   }
   function nodeUrl() {
     try { return fixNodeUrl(W.nodeUrl || BUILTIN_NODES[0].url); } catch (e) { return 'https://node.lateo.dev:443'; }
@@ -273,69 +228,9 @@
   function openChain() {
     goPage('page-chain');
     syncChrome();
-    loadChain();
+    loadChainMin();
   }
   var _chainBusy = false;
-  async function loadChain() {
-    if (_chainBusy) return;
-    _chainBusy = true;
-    var err = $('ch-err');
-    err.style.display = 'none';
-    try {
-      var info = await rpc('get_info');
-      set('ch-height', fmtN(info.height - 1));
-      set('ch-height-u', 'Synced ' + (info.synchronized ? 'yes' : 'no') + ' \u00b7 ' + (info.nettype || 'mainnet'));
-      var target = info.target || 120;
-      set('ch-hash', fmtHash(info.difficulty / target));
-      set('ch-hash-u', 'Block time ' + target + 's');
-      set('ch-diff', fmtN(info.difficulty));
-      set('ch-diff-u', 'Cumulative ' + (Number(info.cumulative_difficulty || 0) / 1e12).toFixed(2) + 'T');
-      set('ch-pool', fmtN(info.tx_pool_size));
-      set('ch-pool-u', 'transactions waiting');
-      set('ch-peers', fmtN((info.incoming_connections_count || 0) + (info.outgoing_connections_count || 0)));
-      set('ch-peers-u', (info.outgoing_connections_count || 0) + ' out \u00b7 ' + (info.incoming_connections_count || 0) + ' in');
-      set('ch-ver', info.version || '—');
-      set('ch-ver-u', 'Database ' + ((info.database_size || 0) / 1e9).toFixed(1) + ' GB');
-      set('ch-sub', 'Zephyr mainnet \u00b7 via ' + new URL(nodeUrl()).hostname);
-      window._dskTip = info.height - 1; if (!window._dskSyncing) set('dsk-s-h', fmtN(info.height - 1)); window._dskChainAt = Date.now();
-
-      var hdr = (await rpc('get_last_block_header')).block_header;
-      set('ch-age', ago(hdr.timestamp));
-      set('ch-age-u', 'Block ' + fmtN(hdr.height));
-      set('ch-reward', (hdr.reward / 1e12).toFixed(4));
-      set('ch-reward-u', 'ZPH to the miner');
-      var pr = hdr.pricing_record || {};
-      if (pr.spot) {
-        var spot = pr.spot / 1e12;
-        set('ch-p-zph', '$' + spot.toFixed(4));
-        set('ch-p-zsd', '$' + (pr.stable / 1e12 * spot).toFixed(4));
-        set('ch-p-zrs', '$' + (pr.reserve / 1e12 * spot).toFixed(4));
-        set('ch-p-zys', '$' + ((pr.yield_price || 0) / 1e12 * (pr.stable / 1e12) * spot).toFixed(4));
-      }
-
-      var from = Math.max(0, hdr.height - 9);
-      var rng = await rpc('get_block_headers_range', { start_height: from, end_height: hdr.height });
-      var rows = (rng.headers || []).slice().reverse().map(function (b) {
-        return '<div class="row"><span>' + fmtN(b.height) + '</span><span class="hash">' + esc(b.hash) + '</span><span>' + fmtN(b.num_txes) + '</span><span>' + ago(b.timestamp) + '</span></div>';
-      }).join('');
-      $('ch-blocks').innerHTML = '<div class="row h"><span>Height</span><span>Hash</span><span>Txs</span><span>Age</span></div>' + rows;
-
-      try {
-        var ri = await rpc('get_reserve_info');
-        var rr = Number(ri.reserve_ratio || 0);
-        set('ch-rr', (rr * 100).toFixed(0) + '%');
-        set('ch-rr-u', 'Moving average ' + (Number(ri.reserve_ratio_ma || 0) * 100).toFixed(0) + '% \u00b7 healthy above 400%');
-        $('ch-rr-bar').style.width = Math.min(100, rr / 8 * 100) + '%';
-        set('ch-zsd', fmtN(Math.round(Number(ri.num_stables || 0) / 1e12)));
-        set('ch-zrs', fmtN(Math.round(Number(ri.num_reserves || 0) / 1e12)));
-      } catch (_) {}
-    } catch (e) {
-      err.textContent = 'Could not reach the node: ' + (e && e.message || e);
-      err.style.display = 'block';
-    } finally {
-      _chainBusy = false;
-    }
-  }
 
   // The page acts when the buffer reaches _pinLen(), so a passphrase sets that length and is fed in the same way.
   var PASS = 'pass', passLen = 0;
@@ -372,11 +267,7 @@
       setText('pinsub', 'At least 6 characters with a letter. Longer is stronger.');
       passUi(true);
     };
-    finishPinSetup = async function (secret, mode) {
-      var r = await o.finish(secret, _setupMode === PASS ? PASS : mode);
-      if (W.wallet && W._hasPinSet) setTimeout(maybeOfferBio, 900);
-      return r;
-    };
+    finishPinSetup = function (secret, mode) { return o.finish(secret, _setupMode === PASS ? PASS : mode); };
     cpMode = function (m) {
       if (m !== PASS) { o.cpMode(m); passUi(); return; }
       _cpNewMode = PASS; _cpBuf = ''; _cpFirst = ''; _cpPhase = 1; _cpBusy = false;
@@ -418,18 +309,6 @@
     };
     alt('setup-mode-row', function () { setSetupMode(PASS); }, function () { setSetupMode('pin6'); });
     alt('cp-mode-row', function () { cpMode(PASS); }, function () { cpMode('pin6'); });
-    var row = $('setup-mode-row');
-    if (row && !row.querySelector('[data-mode="pass"]')) {
-      var b = el('button', { class: 'pill', 'data-mode': PASS }, 'Passphrase');
-      b.addEventListener('click', function () { setSetupMode(PASS); });
-      row.appendChild(b);
-    }
-    var crow = $('cp-mode-row');
-    if (crow && !crow.querySelector('[data-mode="pass"]')) {
-      var c = el('button', { class: 'pill', 'data-mode': PASS }, 'Passphrase');
-      c.addEventListener('click', function () { cpMode(PASS); });
-      crow.appendChild(c);
-    }
   }
 
   var PADS = [
@@ -460,7 +339,7 @@
     });
   }
   function passUi(focus) {
-    try { var nn = _authNoun(), h = $('m-unlock-hint'); if (h) h.style.display = nn === 'PIN' ? '' : 'none'; var sb = document.querySelector('#page-pin .m-sub'); if (sb) sb.textContent = 'Enter your ' + nn + ' to unlock Aeolus Wallet.'; } catch (e) {}
+    try { var nn = _authNoun(), h = $('m-unlock-hint'); if (h) h.style.display = nn === 'PIN' ? '' : 'none'; var sb = document.querySelector('#page-pin .m-sub'); if (sb) sb.textContent = 'Enter your ' + nn + ' to unlock Aeolus Wallet.'; set('bgsync-note', 'Sending always needs your ' + nn + '.'); } catch (e) {}
     var a1 = $('setup-mode-row-alt'); if (a1) a1.textContent = _setupMode === PASS ? 'Use a PIN instead' : 'Use a passphrase instead';
     var a2 = $('cp-mode-row-alt');
     if (a2) { a2.textContent = _cpNewMode === PASS ? 'Use a PIN instead' : 'Use a passphrase instead'; var cr = $('cp-mode-row'); a2.style.display = cr && cr.style.display !== 'none' ? '' : 'none'; }
@@ -590,15 +469,6 @@
         _lastActivity = n; D.activity().catch(function () {});
       }, { passive: true, capture: true });
     });
-    if (typeof updateBgSyncUI === 'function') {
-      var orig = updateBgSyncUI;
-      updateBgSyncUI = function () {
-        orig();
-        var sub = $('bgsync-sub');
-        if (sub) sub.textContent = _bgSyncEnabled ? ('Keeps syncing while locked or hidden' + (_payAlertsOn ? ' \u00b7 notifies you of payments' : '')) : 'Only syncs while unlocked';
-        var note = $('bgsync-note'); if (note) note.textContent = 'Sending always needs your PIN.';
-      };
-    }
     setInterval(reportLock, 2000);
     reportLock();
   }
@@ -621,7 +491,7 @@
       var i = k.lastIndexOf(':'), host = k.slice(0, i), port = Number(k.slice(i + 1)), it = p[k];
       var row = el('div', { class: 'row' }, '<div><div class="dsk-nk-t" style="font-weight:600"></div><div class="sub dsk-nk-s"></div>' +
         '<div class="sub dsk-nk-f" style="font-family:var(--mono);user-select:text;word-break:break-all"></div></div>' +
-        '<div style="display:flex;gap:8px"><button class="dsk-nk-ok"></button></div>');
+        '<div class="seg"><button class="on dsk-nk-ok"></button></div>');
       var d = [row.querySelector('.dsk-nk-t'), row.querySelector('.dsk-nk-s'), row.querySelector('.dsk-nk-f')];
       d[0].textContent = (it.changed ? 'Changed key: ' : 'Unknown key: ') + host + ':' + port;
       d[1].textContent = it.changed
@@ -694,23 +564,6 @@
     g.classList.toggle('on', state !== 'keychain');
   }
 
-  function bioOffer() {
-    var o = el('div', { id: 'dsk-bio-offer' }, '<div class="b"><div class="ring">' + ICON.finger + '</div>' +
-      '<div style="font-size:18px;font-weight:800">Unlock with your fingerprint?</div>' +
-      '<div style="font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.5">Use your fingerprint to unlock and to confirm sends. Your PIN still works, and you can change this in Settings.</div>' +
-      '<div class="row"><button id="dsk-bo-no">Not now</button><button class="p" id="dsk-bo-yes">Turn on</button></div></div>');
-    document.body.appendChild(o);
-    $('dsk-bo-no').addEventListener('click', function () { o.classList.remove('on'); });
-    $('dsk-bo-yes').addEventListener('click', function () {
-      o.classList.remove('on');
-      try { Android.setBiometricEnabled(true); } catch (e) {}
-      setTimeout(function () { try { updateBioRow(); } catch (e) {} }, 1500);
-    });
-  }
-  function maybeOfferBio() {
-    try { if (bioAvailable() && !bioEnabled()) $('dsk-bio-offer').classList.add('on'); } catch (e) {}
-  }
-
   function seedPage() {
     var pg = $('page-create'); if (!pg) return;
     var copy = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -742,8 +595,7 @@
 
   var VER = 'v1.0';
   var IC = {
-    copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
-    fp: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 5.5A7 7 0 0 1 19 11c0 2-.2 4-.8 5.8"/><path d="M5 9a7 7 0 0 1 1.3-2.5"/><path d="M5 13c0 1.6-.3 3-1 4.4"/><path d="M15 12c0 3-.6 5.6-1.8 7.8"/><path d="M9 12a3 3 0 0 1 6 0"/></svg>'
+    copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
   };
 
   // The strict CSP blocks inline onclick, so these buttons carry data-act, limited to the functions below.
@@ -790,7 +642,6 @@
     pg.classList.add('dsk-mpage', 'm-pin', 'm-unlock');
     var brand = pg.querySelector('img[src="aeolus_logo.png"]');
     if (brand) { var p = brand.parentNode; var kids = p.children; if (kids[1]) { kids[1].textContent = 'Welcome back'; kids[1].className = 'm-h mid'; } if (kids[2]) { kids[2].textContent = 'Enter your PIN to unlock Aeolus Wallet.'; kids[2].className = 'm-sub'; } }
-    var b = $('bio-btn'); if (b) b.innerHTML = IC.fp + '<span>' + 'Unlock with fingerprint' + '</span>';
     // The subtitle already asks for the PIN, so the label only shows warnings: wrong PIN, attempts left, wait time.
     var pl = $('pinlabel');
     if (pl) {
@@ -925,9 +776,9 @@
     var ver = dr[2];
     if (ver) { var vs = ver.querySelector('span'); if (vs) vs.textContent = 'Aeolus Wallet ' + VER; }
     var colA = el('div', { class: 'm-col' }), colB = el('div', { class: 'm-col' });
-    colA.appendChild(grp('Security', [rows['Change PIN'], rows['Fingerprint Unlock'], dr[1], rows['View Seed Phrase']]));
+    colA.appendChild(grp('Security', [$('cp-name') ? $('cp-name').closest('.si2') : rows['Change PIN'], dr[1], rows['View Seed Phrase']]));
     colA.appendChild(grp('Wallet', [rows['Copy Address'], rows['Address Book'], rows['Display Currency'], rows['Rescan Wallet'], resc, rows['History from Wallet Records']]));
-    colB.appendChild(grp('Privacy &amp; network', [dr[0], rows['Node / RPC'], rows['Auto-Sync Interval']]));
+    colB.appendChild(grp('Privacy &amp; network', [dr[0], $('dsk-nodekeys'), rows['Node / RPC'], rows['Auto-Sync Interval']]));
     colB.appendChild(grp('Background &amp; auto-lock', [rows['Background Sync'], rows['Payment Alerts'], $('dsk-run-bg'), $('dsk-lock-idle'), $('dsk-lock-hide'), $('dsk-quit-row')]));
     colB.appendChild(grp('About', [ver, rows['Email Debug Log'], rows['Delete Wallet']]));
     var wrap = el('div', { class: 'm-set', id: 'm-set' });
@@ -955,7 +806,7 @@
     p.querySelectorAll('#mc-range button').forEach(function (b) {
       b.addEventListener('click', function () {
         p.querySelectorAll('#mc-range button').forEach(function (x) { x.classList.toggle('on', x === b); });
-        _range = b.getAttribute('data-r'); drawHistory(true);
+        _range = b.getAttribute('data-r'); drawHistory();
       });
     });
   }
@@ -1005,7 +856,7 @@
       setH('mc-rsma', fmtA(a12(pr.reserve_ma), 4) + ' <em>ZPH</em>');
       set('mc-last', '$' + spot.toFixed(4));
       _tip = info.height - 1;
-      drawHistory(false);
+      drawHistory();
     } catch (e) {
       if (err) { err.textContent = 'Could not reach the node: ' + (e && e.message || e); err.style.display = 'block'; }
       var d = $('mc-dot'); if (d) d.className = 'bad';
@@ -1015,12 +866,11 @@
   }
   var _tip = 0;
   // The oracle price is in each block header; sample blocks instead of reading all of them.
-  async function drawHistory(force) {
+  async function drawHistory() {
     if (!_tip) return;
     if (_histBusy) { _histAgain = true; return; }
     var c = _hist[_range];
-    if (c && !force && Date.now() - c.t < 600000) return paint(c.pts);
-    if (c && force && Date.now() - c.t < 600000) return paint(c.pts);
+    if (c && Date.now() - c.t < 600000) return paint(c.pts);
     _histBusy = true;
     var rg = _range;
     try {
@@ -1070,7 +920,6 @@
     [minOnboard, minSetupPin, minUnlock, minImport, minSidebar, minHome, minSwap, minSettings, minChain].forEach(function (f) {
       try { f(); } catch (e) { console.warn('[desktop] minimal', f.name, e); }
     });
-    loadChain = loadChainMin;
     var sw = $('page-swap');
     if (sw) new MutationObserver(function () { if (!sw.classList.contains('hidden')) loadMint(); }).observe(sw, { attributes: true, attributeFilter: ['class'] });
     setInterval(function () {
@@ -1088,14 +937,11 @@
     settingsCard();
     try { patchPinFlows(); } catch (e) { console.warn('[desktop] passphrase mode unavailable:', e); }
     try { patchRecent(); } catch (e) {}
-    var bgn = $('bgsync-note'); if (bgn) bgn.textContent = 'Sending always needs your PIN.';
     try { lockWiring(); } catch (e) { console.warn('[desktop] lock wiring:', e); }
-    bioOffer();
     passBoxes();
     keyboard();
     minimal();
     new MutationObserver(syncChrome).observe($('app'), { subtree: true, attributes: true, attributeFilter: ['class'] });
-    window.addEventListener('aeolus-bio', function () { try { updateBioRow(); } catch (e) {} });
     syncChrome();
     refreshDesktop();
     setInterval(function () { sideStatus(); refreshDesktop(); }, 4000);

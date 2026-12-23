@@ -25,6 +25,14 @@ function writeAtomic(file, data) {
   }
 }
 
+/** The file and the temporary copies that a crash inside writeAtomic can leave behind. */
+function withTemps(file) {
+  const base = path.basename(file);
+  let names = [];
+  try { names = fs.readdirSync(path.dirname(file)); } catch (_) {}
+  return names.filter((n) => n === base || (n.startsWith(base + '.') && n.endsWith('.tmp'))).map((n) => path.join(path.dirname(file), n));
+}
+
 class Sealer {
   constructor(dir, platform) {
     this.dir = dir;
@@ -72,12 +80,6 @@ class Sealer {
     if (this._key) this._key.fill(0);
     this._key = null;
   }
-
-  destroy() {
-    if (this._key) this._key.fill(0);
-    this._key = null;
-    try { fs.rmSync(this.keyFile, { force: true }); } catch (_) {}
-  }
 }
 
 class SealedStore {
@@ -100,7 +102,6 @@ class SealedStore {
   forget() { this._data = null; }
 
   get(k) { const v = this._load()[k]; return v === undefined ? null : v; }
-  has(k) { return Object.prototype.hasOwnProperty.call(this._load(), k); }
   keys() { return Object.keys(this._load()); }
 
   set(k, v) { return this.update({ [k]: v }); }
@@ -117,7 +118,7 @@ class SealedStore {
 
   clear() {
     this._data = {};
-    try { fs.rmSync(this.file, { force: true }); } catch (_) {}
+    for (const f of withTemps(this.file)) { try { fs.rmSync(f, { force: true }); } catch (_) {} }
     return true;
   }
 
@@ -128,4 +129,4 @@ class SealedStore {
   }
 }
 
-module.exports = { Sealer, SealedStore, writeAtomic };
+module.exports = { Sealer, SealedStore, writeAtomic, withTemps };

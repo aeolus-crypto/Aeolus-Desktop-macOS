@@ -14,26 +14,25 @@ fetch_pinned() {  # <dir> <url> <sha>
   fi
   if [ "$(git -C "$DIR" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$SHA" ]; then
     git -C "$DIR" fetch -q --depth 1 origin "$SHA"
-    git -C "$DIR" checkout -q --force FETCH_HEAD
   fi
+  # Also drops patches from an earlier run: they overlap, so they only apply to clean sources.
+  git -C "$DIR" checkout -q --force "$SHA"
+  git -C "$DIR" clean -fdq
   [ "$(git -C "$DIR" rev-parse HEAD)" = "$SHA" ] || { echo "$DIR is not at $SHA" >&2; exit 1; }
 }
 
 mkdir -p work
 fetch_pinned work/zephyr "$ZEPHYR_URL" "$ZEPHYR_SHA"
-git -C work/zephyr submodule update -q --init --recursive --depth 1
+# Not --recursive: the nested submodules are only test data and token lists.
+git -C work/zephyr submodule update -q --init --depth 1
 fetch_pinned work/zephyr-cpp "$ZEPHYR_CPP_URL" "$ZEPHYR_CPP_SHA"
 
 apply_layer() {  # <tree> <patch>...
   local TREE="$1"; shift
   for P in "$@"; do
     [ -e "$P" ] || continue
-    if git -C "$TREE" apply -R --check "$P" 2>/dev/null; then
-      echo "$(basename "$P"): already applied"
-    else
-      git -C "$TREE" apply --whitespace=nowarn "$P"
-      echo "$(basename "$P"): applied to $(basename "$TREE")"
-    fi
+    git -C "$TREE" apply --whitespace=nowarn "$P"
+    echo "$(basename "$P"): applied to $(basename "$TREE")"
   done
 }
 

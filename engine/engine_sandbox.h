@@ -25,7 +25,7 @@ void lock_down(Status& s);
 // overflow on that thread still reaches the crash handler.
 void enter_thread();
 
-// {"dumpable":false,"coreLimit":0,...} for the ready event.
+// JSON object for the ready event.
 std::string to_json(const Status& s);
 
 }  // namespace engine_sandbox

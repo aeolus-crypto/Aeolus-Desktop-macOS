@@ -46,6 +46,9 @@ The DMG is saved in its own folder, with the Mac it is for in its name:
 An Apple Silicon Mac can make all three. To test the Intel engine there too, install Rosetta first:
 `softwareupdate --install-rosetta`.
 
+Next to each DMG is a `.sha256` file. To check a DMG, open Terminal in the folder that holds both and run
+`shasum -a 256 -c *.sha256`.
+
 ## Open it
 
 Open the DMG and drag Aeolus Wallet to Applications. The app is not notarized by Apple, so if macOS

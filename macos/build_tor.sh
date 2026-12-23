@@ -13,7 +13,16 @@ export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN" LC_ALL=C TZ=UTC
 SRC="$ROOT/macos/work/sources"
 NP="$(getconf _NPROCESSORS_ONLN)"
 mkdir -p "$SRC"
-[ "$(uname -s)" = Darwin ] || [ -n "${ZIG:-}" ] || { echo "not on a Mac: set ZIG to cross-compile" >&2; exit 1; }
+if [ "$(uname -s)" = Darwin ]; then
+  xcode-select -p >/dev/null 2>&1 || { echo "install Apple's command line tools first: xcode-select --install" >&2; exit 2; }
+elif [ -z "${ZIG:-}" ]; then
+  echo "not on a Mac: set ZIG to cross-compile" >&2; exit 2
+fi
+for T in curl make perl tar; do
+  command -v "$T" >/dev/null || { echo "missing tool: $T" >&2; exit 2; }
+done
+# Compiler and linker settings that Homebrew suggests exporting would pull its libraries into the build.
+unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
@@ -23,7 +32,7 @@ fetch() {  # <file> <sha256> <urls>
   rm -f "$SRC/$FILE"
   for U in $URLS; do
     echo "fetch $U"
-    curl --proto '=https' --tlsv1.2 -fL --retry 3 --connect-timeout 30 -o "$SRC/$FILE.part" "$U" || continue
+    curl --proto '=https' --tlsv1.2 -fL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o "$SRC/$FILE.part" "$U" || continue
     if [ "$(sha256 "$SRC/$FILE.part")" = "$SHA" ]; then mv "$SRC/$FILE.part" "$SRC/$FILE"; return 0; fi
     echo "sha256 MISMATCH for $U" >&2; rm -f "$SRC/$FILE.part"
   done

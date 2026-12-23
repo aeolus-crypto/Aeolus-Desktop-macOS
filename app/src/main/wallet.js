@@ -12,15 +12,18 @@ const txConfigShape = (j) => {
   if (typeof j !== 'string' || Buffer.byteLength(j) > 64 * 1024) return false;
   try { const v = JSON.parse(j); return v !== null && typeof v === 'object' && !Array.isArray(v); } catch (_) { return false; }
 };
-const { writeAtomic } = require('../core/sealed');
+const { writeAtomic, withTemps } = require('../core/sealed');
 const nodes = require('../core/nodes');
 const vaultkey = require('../core/vaultkey');
 
 const V2 = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const PREPARED_TTL = 180_000;
+// What the engine accepts in open_data (engine/aeolus_engine_main.cpp).
+const MAX_KEYS_B64 = 1 << 20;
+const MAX_CACHE_B64 = 46 << 20;
 
 class WalletPlugin {
-  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, stores = [], onWipe = null }) {
+  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null }) {
     this.engine = engine;
     this.gateway = gateway;
     this.tor = tor;
@@ -42,6 +45,7 @@ class WalletPlugin {
     this.nodeUrl = '';
     this.sealer = sealer;
     this.stores = stores;
+    this.page = page;
     this.onWipe = onWipe;
     this.guard = new vaultkey.UnlockGuard(auth.s);
     this.sessionPw = null;
@@ -92,31 +96,35 @@ class WalletPlugin {
   }
 
   /** Keeps the page's old secrets until enrollSendPin() has moved the wallet key to the new PIN. */
-  holdSecrets(page, pinMode) {
+  holdSecrets(pinMode) {
     if (!this.wrapped || !this._unlocked) throw new Error('Wallet is locked — enter your PIN');
     const held = { zw_pin_mode: pinMode };
-    for (const k of ['zw_pin_hash', 'zw_enc_mnemonic', 'zw_enc_viewkey']) { const v = page.get(k); if (v !== null) held[k] = v; }
+    for (const k of ['zw_pin_hash', 'zw_enc_mnemonic', 'zw_enc_viewkey']) { const v = this.page.get(k); if (v !== null) held[k] = v; }
     this.vault.set('held', held);
     return { ok: true };
   }
 
-  /** At start: a PIN change was cut short, so the old PIN counts again. */
-  restoreHeld(page) {
+  /** While 'held' exists, a PIN change was cut short and the old PIN counts. */
+  restoreHeld() {
     const held = this.vault.get('held');
-    if (held) page.update(held);
+    if (held) this.page.update(held);
+    return !!held;
   }
 
   _wipeFiles() {
-    for (const f of [this.keysFile, this.cacheFile]) {
-      try {
-        if (fs.existsSync(f)) { fs.writeFileSync(f, crypto.randomBytes(fs.statSync(f).size)); fs.rmSync(f, { force: true }); }
-      } catch (_) {}
+    for (const f of [...withTemps(this.keysFile), ...withTemps(this.cacheFile)]) {
+      try { fs.writeFileSync(f, crypto.randomBytes(fs.statSync(f).size)); } catch (_) {}
+      try { fs.rmSync(f, { force: true }); } catch (e) { this.log('could not delete ' + path.basename(f) + ': ' + e.code); }
     }
   }
 
   async _persist() {
     if (!this.open || this.wiped) return;
     const d = await this.engine.call('get_data', { password: this._vaultPassword() });
+    if (d.keys.length > MAX_KEYS_B64 || d.cache.length > MAX_CACHE_B64) {
+      this.log('wallet too large to open again, keeping the last saved copy');
+      return;
+    }
     writeAtomic(this.cacheFile, Buffer.from(d.cache, 'base64'));
     writeAtomic(this.keysFile, Buffer.from(d.keys, 'base64'));
   }
@@ -175,16 +183,16 @@ class WalletPlugin {
           const info = await this.engine.call('info');
           const other = expectAddress && expectAddress !== info.address;
           if (other || (wantSpend && info.viewOnly)) {
-            await this.engine.call('close'); this.open = false; this._wipeFiles();
+            await this.engine.call('close'); this.open = false;
           } else opened = true;
           this.openFailed = false;
         } catch (e) {
           try { await this.engine.call('close'); } catch (_) {}
           this.open = false;
-          // The engine died instead of refusing the files: keep them, and rebuild only if it happens again.
+          // The engine died instead of refusing the files: rebuild only if it happens again. The old files stay
+          // until the new wallet is saved over them.
           if (!e.answered && !this.openFailed) { this.openFailed = true; throw e; }
           this.openFailed = false;
-          this._wipeFiles();
         }
       }
 
@@ -309,7 +317,7 @@ class WalletPlugin {
       return { ok: true, unverified: true };
     }
     if (ok) {
-      if (this.vault.get('held')) { this.auth.adopt(secret); this.vault.remove('held'); }
+      if (this.restoreHeld()) { this.auth.adopt(secret); this.vault.remove('held'); }
       this.guard.clear();
       this._unlocked = true;
       this.pinThisRun = true;
@@ -352,8 +360,11 @@ class WalletPlugin {
     if (this.wrapped && !(this._unlocked && this.sessionPw)) return { ok: false, reason: 'locked' };
     const r = this.auth.enroll(secret, old);
     if (r && r.ok) {
-      this._wrapWith(secret);
-      this.guard.clear();
+      try { this._wrapWith(secret); } catch (e) {
+        if (this.wrapped) this.auth.adopt(old);
+        throw e;
+      }
+      try { this.guard.clear(); } catch (_) {}   // the change is final now, so it must not report a failure
       this._unlocked = true;
       this.pinThisRun = true;
     }

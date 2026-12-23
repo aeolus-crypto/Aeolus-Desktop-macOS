@@ -80,4 +80,4 @@ class UnlockGuard {
   clear() { this.s.set('u_fails', 0); this.s.set('u_lock_until', 0); }
 }
 
-module.exports = { wrap, unwrap, UnlockGuard, WIPE_AT, N };
+module.exports = { wrap, unwrap, UnlockGuard, WIPE_AT };

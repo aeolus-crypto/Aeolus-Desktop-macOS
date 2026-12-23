@@ -46,4 +46,7 @@ for B in aeolus-engine tor; do
 done
 echo
 echo "Done: Aeolus Wallet for $LABEL"
-shasum -a 256 "$OUT"/*.dmg
+cd "$OUT"
+for DMG in *.dmg; do shasum -a 256 "$DMG" > "$DMG.sha256"; done
+echo "$OUT/$DMG"
+cat "$DMG.sha256"

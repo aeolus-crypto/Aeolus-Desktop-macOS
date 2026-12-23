@@ -67,7 +67,7 @@ class Tor {
     this._exitCode = null;
     let p;
     try {
-      p = spawn(this.binary, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      p = spawn(this.binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       this.lastError = 'tor did not start: ' + e.message;
       return 'OFF';

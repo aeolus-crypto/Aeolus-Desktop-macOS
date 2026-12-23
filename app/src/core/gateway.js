@@ -6,6 +6,7 @@ const net = require('net');
 const tls = require('tls');
 const http = require('http');
 const crypto = require('crypto');
+const { Transform } = require('stream');
 const nodes = require('./nodes');
 const loopback = require('./loopback');
 
@@ -62,14 +63,6 @@ class Gateway {
     this.pins.set('trusted:' + k, spki);
     this.pending.delete(k);
     this.log('trusted ' + k + ' ' + spki);
-    return { ok: true };
-  }
-
-  forgetKey(host, port) {
-    const k = fp(host, port);
-    try { this.pins.remove('trusted:' + k); } catch (_) {}
-    this.pending.delete(k);
-    this.log('forgot key ' + k);
     return { ok: true };
   }
 
@@ -164,8 +157,7 @@ class Gateway {
         conns.add(client);
         client.on('close', () => conns.delete(client));
         client.on('error', () => client.destroy());
-        const pids = this.allowedPids ? this.allowedPids() : null;
-        const allowed = pids ? this.peerAllowed(client, pids) : Promise.resolve(true);
+        const allowed = this.allowedPids ? this.peerAllowed(client, this.allowedPids) : Promise.resolve(true);
         allowed.then((ok) => {
           if (!ok) throw Object.assign(new Error('local connection from another program refused'), { local: true });
           if (client.destroyed) throw Object.assign(new Error('client gone'), { local: true });
@@ -175,7 +167,6 @@ class Gateway {
           conns.add(remote);
           remote.on('close', () => conns.delete(remote));
           const hostHdr = Buffer.from('\r\nHost: ' + up.host + (up.port === 443 || up.port === 80 ? '' : ':' + up.port) + '\r\n', 'latin1');
-          const { Transform } = require('stream');
           const fixHost = new Transform({ transform(chunk, _e, cb) {
             const t = chunk.toString('latin1');
             if (!/\r\nhost: *127\.0\.0\.1(:\d+)?\r\n/i.test(t)) return cb(null, chunk);
@@ -271,14 +262,8 @@ class Gateway {
     }
     this.servers.clear();
   }
-
-  info() {
-    const o = {};
-    for (const [h, s] of this.status) o[h] = s;
-    return o;
-  }
 }
 
 const SYNC_LIMITS = { idleMs: 300_000, dripMinBytes: 256, dripWindows: 30, maxReplyBytes: 1024 * 1024 * 1024 };
 
-module.exports = { Gateway, LIMITS, SYNC_LIMITS };
+module.exports = { Gateway, SYNC_LIMITS };

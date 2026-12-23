@@ -411,6 +411,9 @@ void zios_wallet_discard_prepared(zios_wallet* w) {
 char* zios_wallet_rescan(zios_wallet* w, uint64_t height, char** err) {
   return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
     monero_wallet_full* x = need(w);
+    // The core silently skips the scan in both cases, but the restore height would already be changed.
+    if (!x->is_connected_to_daemon()) throw std::runtime_error("Not connected to a node. Nothing was changed, try again when connected");
+    if (!x->is_daemon_synced()) throw std::runtime_error("The node is still syncing. Nothing was changed, try again later");
     w->prepared.clear();
     x->set_restore_height(height);
     x->rescan_blockchain();

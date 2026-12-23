@@ -49,7 +49,6 @@ class Engine extends EventEmitter {
       try { p = spawn(this.binary, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: { PATH: process.env.PATH || '', HOME: process.env.HOME || '', LANG: 'C.UTF-8' },
-        windowsHide: true,
       }); } catch (e) { setImmediate(failed, e); return; }
       this.proc = p;
       let started = false;
@@ -72,7 +71,7 @@ class Engine extends EventEmitter {
           const sb = this.sandbox || {};
           if (sb.dumpable !== false) this.log('engine: debugger attach is not blocked for the wallet engine');
           if (sb.coreLimitZero !== true) this.log('engine: core dumps are not disabled for the wallet engine');
-          if (process.platform === 'darwin' && sb.seatbelt !== true) this.log('engine: the Seatbelt profile is not active');
+          if (sb.seatbelt !== true) this.log('engine: the Seatbelt profile is not active');
           resolve(this);
           return;
         }
@@ -174,4 +173,4 @@ class Engine extends EventEmitter {
   }
 }
 
-module.exports = { Engine, METHODS };
+module.exports = { Engine };

@@ -163,9 +163,6 @@
   wrap('goSetupPin', function (orig, a) {
     var self = this;
     var pg = $('page-create');
-    var bk = document.querySelector('#page-setup-pin .ds-back'), kk = document.querySelector('#page-setup-pin .ds-k');
-    if (bk) bk.setAttribute('data-act', newSeed ? "goPage('page-create')" : "goPage('page-import-seed')");
-    if (kk) kk.textContent = newSeed ? 'New wallet' : 'Import wallet';
     if (newSeed && !verified && pg && !pg.classList.contains('hidden')) return quiz(function () { orig.apply(self, a); });
     return orig.apply(this, a);
   });
@@ -183,6 +180,8 @@
     return orig.apply(this, a);
   });
   function sendStatus(t) { var st = $('send-status'); if (st) { st.textContent = t; st.style.color = 'var(--coral)'; } }
+  var ss = $('send-status');
+  if (ss) new MutationObserver(function () { if (ss.textContent) ss.scrollIntoView({ block: 'nearest' }); }).observe(ss, { childList: true, characterData: true, subtree: true });
   var sa = $('send-addr');
   if (sa) {
     sa.addEventListener('paste', function (e) {
@@ -193,7 +192,7 @@
       D.clipCheck(t).then(function (r) {
         if (r && r.swapped) {
           swapped = t; sa.value = '';
-          sendStatus('\u26a0 Your clipboard switched to a different address right after you copied. Clipboard-hijacking malware does this. Nothing was sent. Scan a QR code or check this computer for malware.');
+          sendStatus('\u26a0 Your clipboard switched to a different address right after you copied. Clipboard-hijacking malware does this. Nothing was sent. Check this Mac for malware before you send.');
         }
       }).catch(function () {});
     });
@@ -244,11 +243,11 @@
     var d = $('pv-hide-dot'), k = $('pv-hide-knob'), s = $('pv-hide-sub');
     if (d) d.style.background = hidden() ? 'var(--accent)' : 'var(--dim)';
     if (k) k.style.left = hidden() ? '18px' : '2px';
-    if (s) s.textContent = hidden() ? 'On \u00b7 amounts show as \u2022\u2022\u2022\u2022\u2022\u2022' : 'Off \u00b7 Control+Shift+H toggles';
+    if (s) s.textContent = hidden() ? 'On \u00b7 amounts show as \u2022\u2022\u2022\u2022\u2022\u2022' : 'Off \u00b7 Cmd+Shift+H toggles';
   }
   wrap('toggleHideBal', function (orig, a) { var r = orig.apply(this, a); paintRow(); return r; });
   document.addEventListener('keydown', function (e) {
-    if (e.ctrlKey && e.shiftKey && (e.key === 'H' || e.key === 'h') && !_locked && W.wallet) { e.preventDefault(); toggleHideBal(); }
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'H' || e.key === 'h') && !_locked && W.wallet) { e.preventDefault(); toggleHideBal(); }
   });
   function addRow() {
     if ($('pv-hide-row')) return;

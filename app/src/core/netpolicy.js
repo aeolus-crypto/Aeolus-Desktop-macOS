@@ -16,4 +16,4 @@ function proxyPlan(mode, torStatus, socksPort) {
   return { ...DEAD };
 }
 
-module.exports = { proxyPlan, DEAD };
+module.exports = { proxyPlan };
