@@ -132,12 +132,12 @@ input:focus,textarea:focus{border-color:rgba(124,92,252,.75) !important;box-shad
 #page-swap .sw-box{margin-top:4px}
 #page-swap .sw-foot{margin-top:6px}
 
-#dsk-keyring{position:fixed;inset:var(--bar-h) 0 0 0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.6);backdrop-filter:blur(14px)}
-#dsk-keyring.on{display:flex}
-#dsk-keyring .b{max-width:520px;padding:36px 40px;border-radius:28px;background:var(--glass);border:1px solid var(--glass-edge);backdrop-filter:var(--glass-blur)}
-#dsk-keyring h2{font-size:22px;margin-bottom:10px}
-#dsk-keyring p{font-size:13.5px;color:var(--muted);line-height:1.6;margin-bottom:10px}
-#dsk-keyring button{padding:11px 20px;border-radius:12px;border:0;background:linear-gradient(135deg,var(--aeo-violet),#5A3ED4);color:#fff;font:700 13px var(--font);cursor:pointer}
+:is(#dsk-keyring,.dsk-gate){position:fixed;inset:var(--bar-h) 0 0 0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.6);backdrop-filter:blur(14px)}
+:is(#dsk-keyring,.dsk-gate).on{display:flex}
+:is(#dsk-keyring,.dsk-gate) .b{max-width:520px;padding:36px 40px;border-radius:28px;background:var(--glass);border:1px solid var(--glass-edge);backdrop-filter:var(--glass-blur)}
+:is(#dsk-keyring,.dsk-gate) h2{font-size:22px;margin-bottom:10px}
+:is(#dsk-keyring,.dsk-gate) p{font-size:13.5px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+:is(#dsk-keyring,.dsk-gate) button{padding:11px 20px;border-radius:12px;border:0;background:linear-gradient(135deg,var(--aeo-violet),#5A3ED4);color:#fff;font:700 13px var(--font);cursor:pointer}
 
 .dsk-alt{background:none;border:0;color:#b9a8ff;font:600 12.5px var(--font);cursor:pointer;padding:6px 10px;text-decoration:underline;text-underline-offset:3px}
 .dsk-alt:hover{color:#fff}

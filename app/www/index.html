@@ -1320,6 +1320,7 @@ function save(){
       address:       W.wallet.address,
       viewKey:       _vkEnc ? '' : (W.wallet.viewKey || ''),
       restoreHeight: W.wallet.restoreHeight || 0,
+      made:          W.wallet.restoreHeight === undefined ? W.wallet._made : undefined,
     } : null;
     var txSnapshot = (W.transactions||[]).map(function(t){ return _truncTxid(t.txid)+'|'+t.type+'|'+(t.asset||'?')+'|h'+(t.height||0)+'|conf='+(t.confirmed===false?'PEND':'OK'); });
     console.log('[SAVE] txCount='+W.transactions.length+' scanHeight='+W.scanHeight+' txids=['+txSnapshot.slice(0,5).join(', ')+(txSnapshot.length>5?'...':'')+']');
@@ -1340,7 +1341,7 @@ function save(){
     try{
       localStorage.removeItem(_debugLogKey); localStorage.removeItem(_sendSessionKey);
       localStorage.setItem(SK, JSON.stringify({
-        wallet: (W.wallet?{address:W.wallet.address,viewKey:(localStorage.getItem('zw_vk_enc')==='1'?'':(W.wallet.viewKey||'')),restoreHeight:W.wallet.restoreHeight||0}:null),
+        wallet: (W.wallet?{address:W.wallet.address,viewKey:(localStorage.getItem('zw_vk_enc')==='1'?'':(W.wallet.viewKey||'')),restoreHeight:W.wallet.restoreHeight||0,made:W.wallet.restoreHeight===undefined?W.wallet._made:undefined}:null),
         hasPinSet: W._hasPinSet||false, nodeUrl:W.nodeUrl, transactions:W.transactions, balances:W.balances,
         lockedBals: W.lockedBals,
         scanHeight:W.scanHeight, selectedNodeIdx, autoConnect
@@ -1667,6 +1668,7 @@ function load(){
     if(!raw){ console.log('[BOOT] No saved data in localStorage'); return; }
     const d = JSON.parse(raw || '{}');
     if(d.wallet)    W.wallet = d.wallet;
+    if(W.wallet && W.wallet.made){ W.wallet._made = W.wallet.made; delete W.wallet.made; delete W.wallet.restoreHeight; }   // made offline, start block not known yet
     if(d.hasPinSet) W._hasPinSet = d.hasPinSet;
     if(d.nodeUrl)   W.nodeUrl = d.nodeUrl;
     if(W.nodeUrl)   W.nodeUrl = fixNodeUrl(W.nodeUrl);
@@ -1855,6 +1857,7 @@ function enterApp(){
     setTimeout(function(){ refreshSentTxStatus(); }, 8000);
   }
   var _kickSync = function(){
+    if(_locked || !W.wallet) return;
     var _totalBal = Object.values(W.balances||{}).reduce(function(a,b){return a+(b||0);}, 0);
     var _hasIncoming = (W.transactions||[]).some(function(t){ return t.type==='in'; });
     var _rebuilt = false, _tries = 0;
@@ -1877,7 +1880,8 @@ function enterApp(){
         {jsonrpc:'2.0',id:'0',method:'get_info'}
       ).then(function(j){
         var tip = j && j.result && j.result.height ? j.result.height : 0;
-        if(tip > 0){ W.scanHeight = tip; if(W.wallet) W.wallet.restoreHeight = tip; save(); }
+        if(_locked || !W.wallet) return;
+        if(tip > 0 && W.scanHeight === 0){ W.scanHeight = W.wallet.restoreHeight = _startFromTip(tip); save(); }
         console.log('[ENTERTIP] chain tip='+tip+' scanHeight now='+W.scanHeight);
         doBlockchainSync().finally(stopSyncUI);
       }).catch(function(e){
@@ -1907,6 +1911,10 @@ function toast(msg,d=2500){const t=document.getElementById('toast');t.textConten
 function _clearSeedDom(){
   var sv = document.getElementById('seed-view'); if(sv){ sv.innerHTML = ''; sv.textContent = ''; }
   var sd = document.getElementById('seed-display'); if(sd){ sd.innerHTML = ''; sd.textContent = ''; }
+}
+function _clearTypedSecrets(){
+  spBuf = ''; spFirst = '';
+  document.querySelectorAll('.dsk-pass input, #page-import-seed input.stxt, #imp-seed').forEach(function(e){ e.value = ''; });
 }
 function openSheet(id){
   if(_locked) return;
@@ -1943,6 +1951,12 @@ async function _heightTooHigh(h){
   if(!(h > 0)) return '';
   var tip = 0; try{ tip = await _askTip(); }catch(e){}
   return (tip > 0 && h > tip) ? 'That block does not exist yet — the chain is at block ' + tip.toLocaleString() : '';
+}
+// A wallet made while offline starts about a day before it was made, or payments from before the first connection are missed.
+function _startFromTip(tip){
+  var w = W.wallet;
+  if(w && w._made && w.restoreHeight === undefined) return Math.max(1, tip - Math.ceil((Date.now() - w._made) / 120000) - 720);
+  return tip;
 }
 async function fetchNewWalletTip(){
   for(var attempt=0; attempt<3; attempt++){
@@ -2058,36 +2072,40 @@ function sp(d){
 function spd(){if(spBuf.length>0){spBuf=spBuf.slice(0,-1);updDots('spindots','spd',spBuf);}}
 function _setupNoun(){ return _setupMode==='pass' ? 'passphrase' : 'PIN'; }
 async function finishPinSetup(secret, mode){
-  if(!curWallet){ toast('❌ No wallet data — please start again', 4000); return; }
-  var _isImportWallet = !!(curWallet.mnemonic && curWallet.restoreHeight !== undefined);
-  var _targetScanHeight = 0;
-  var _setFullRescan = false;
-  if(curWallet.restoreHeight > 0) {
-    _targetScanHeight = curWallet.restoreHeight;
-    console.log('[PINCONFIRM] using restoreHeight='+_targetScanHeight);
-  } else if(_isImportWallet && curWallet.restoreHeight === 0) {
-    _targetScanHeight = 0;
-    _setFullRescan = true;
-    console.log('[PINCONFIRM] import from block 0 — full rescan');
-  } else {
-    console.log('[PINCONFIRM] restoreHeight not set, fetching tip...');
-    try {
-      const _pj=await nativePost(fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443')+'/json_rpc',
-        {jsonrpc:'2.0',id:'0',method:'get_info'});
-      const tip = (_pj&&_pj.result&&_pj.result.height)?_pj.result.height:0;
-      if(tip > 0){ _targetScanHeight = tip; curWallet.restoreHeight = tip; }
-      console.log('[PINCONFIRM] tip='+tip+' scanHeight='+_targetScanHeight);
-    } catch(e){ console.warn('[PINCONFIRM] fetchTip failed:', e.message); }
-  }
-  console.log('[PINCONFIRM] final scanHeight='+_targetScanHeight);
-  // A setup cut short can leave an old PIN in the main process, which would then refuse the new one.
-  if(!W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
-  try { await saveSecure(secret, curWallet); }
-  catch(e){ console.error('[PINCONFIRM] secure save failed'); toast('❌ Could not save your keys securely — please try again', 5000); return; }
-  if(!(await _enrollSendPin(secret))){ toast('❌ Could not finish setting your '+_setupNoun()+' — enter it again to retry', 6000); return; }
-  try{ localStorage.setItem('zw_pin_mode', mode); }catch(e){}
+  var made = curWallet;   // Back and "Create new wallet" replace curWallet while this waits
+  if(!made){ toast('❌ No wallet data — please start again', 4000); return; }
+  showLoad('Saving your wallet...');
+  try{
+    var _isImportWallet = !!(made.mnemonic && made.restoreHeight !== undefined);
+    var _targetScanHeight = 0;
+    var _setFullRescan = false;
+    if(made.restoreHeight > 0) {
+      _targetScanHeight = made.restoreHeight;
+      console.log('[PINCONFIRM] using restoreHeight='+_targetScanHeight);
+    } else if(_isImportWallet && made.restoreHeight === 0) {
+      _targetScanHeight = 0;
+      _setFullRescan = true;
+      console.log('[PINCONFIRM] import from block 0 — full rescan');
+    } else {
+      console.log('[PINCONFIRM] restoreHeight not set, fetching tip...');
+      try {
+        const _pj=await nativePost(fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443')+'/json_rpc',
+          {jsonrpc:'2.0',id:'0',method:'get_info'});
+        const tip = (_pj&&_pj.result&&_pj.result.height)?_pj.result.height:0;
+        if(tip > 0){ _targetScanHeight = tip; made.restoreHeight = tip; }
+        console.log('[PINCONFIRM] tip='+tip+' scanHeight='+_targetScanHeight);
+      } catch(e){ console.warn('[PINCONFIRM] fetchTip failed:', e.message); }
+    }
+    console.log('[PINCONFIRM] final scanHeight='+_targetScanHeight);
+    // A setup cut short can leave an old PIN in the main process, which would then refuse the new one.
+    if(!W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
+    try { await saveSecure(secret, made); }
+    catch(e){ console.error('[PINCONFIRM] secure save failed'); toast('❌ Could not save your keys securely — please try again', 5000); return; }
+    if(!(await _enrollSendPin(secret))){ toast('❌ Could not finish setting your '+_setupNoun()+' — enter it again to retry', 6000); return; }
+    try{ localStorage.setItem('zw_pin_mode', mode); }catch(e){}
+  }finally{ hideLoad(); }
   _locked = false;
-  W.pin=secret; W.wallet=curWallet; W._hasPinSet=true;
+  W.pin=secret; W.wallet=made; W._hasPinSet=true;
   _clearSeedDom();
   W.scanHeight = _targetScanHeight;
   if(_setFullRescan){
@@ -2096,9 +2114,9 @@ async function finishPinSetup(secret, mode){
     try{ localStorage.setItem('zw_full_rescan_pending','1'); }catch(e){}
   }
   save();
-  const isImport = !!curWallet.imported;
-  const importMsg = curWallet.restoreHeight > 0
-    ? 'Imported! Syncing from block ' + curWallet.restoreHeight.toLocaleString() + ' ✓'
+  const isImport = !!made.imported;
+  const importMsg = made.restoreHeight > 0
+    ? 'Imported! Syncing from block ' + made.restoreHeight.toLocaleString() + ' ✓'
     : 'Wallet ready! ✓';
   enterApp();
   toast(isImport ? importMsg : 'Wallet created! ✓');
@@ -2982,6 +3000,8 @@ async function openFullWallet() {
     } else {
       console.log('[WORKER] Mnemonic check: present='+(!!W.wallet.mnemonic)+' words='+((W.wallet.mnemonic||'').trim().split(' ').length)+' pin='+(W.pin?'SET':'NULL'));
     }
+    // Locked meanwhile: without the seed this would store a view-only wallet that can't send.
+    if(_locked || !W.wallet) throw new Error('Wallet is closed');
     var _cfg = {};
     if(W.wallet.mnemonic && W.wallet.mnemonic.trim().split(' ').length >= 25){
       _cfg = {path:'',password:'',networkType:0,mnemonic:W.wallet.mnemonic.trim(),restoreHeight:restoreH,server:{uri:fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443')}};
@@ -3188,6 +3208,7 @@ function _startSyncWatchdog(){
 }
 
 async function doBlockchainSync(){
+  if(_locked || !W.wallet) return;   // a timer set before the lock; the main process syncs while locked
   _startSyncWatchdog();
   if(_syncing){
     if(_activeSyncGen === _syncGen){ console.log('[SYNC] Already running, skip'); return _activeSyncPromise; }
@@ -3219,8 +3240,7 @@ async function doBlockchainSync(){
       var chainTip = info.height;
       console.log('[SYNC] chainTip='+chainTip);
       if(chainTip > 0 && !_walletOpen && W.wallet && W.wallet._made && W.wallet.restoreHeight === undefined && W.scanHeight === 0){
-        // New wallet created while offline: start about a day before it was made, not at block 0.
-        W.wallet.restoreHeight = W.scanHeight = Math.max(1, chainTip - Math.ceil((Date.now() - W.wallet._made) / 120000) - 720);
+        W.wallet.restoreHeight = W.scanHeight = _startFromTip(chainTip);
         save();
       }
       setSyncBlocks(W.scanHeight, chainTip);
@@ -4815,7 +4835,7 @@ function seedPinKey(d){
 }
 async function _revealSeedAfterAuth(enteredPin){
   _seedRevealBuf='';
-  if(_locked) return;
+  if(_locked || document.getElementById('page-seed-pin').classList.contains('hidden')) return;   // Back was pressed during the check
   let mnemonic = (W.wallet&&W.wallet.mnemonic) || '';
   if(!mnemonic){ try{ mnemonic = await decryptMnemonic(enteredPin) || ''; }catch(e){} }
   if(_locked) return;
@@ -4924,7 +4944,7 @@ async function cpApply(oldPin, newPin){
     _cpBuf=''; _cpFirst=''; _cpPhase=0; _cpOld=''; cpUpdSub(); navTo('settings');
     toast('❌ Not changed — your old '+_authNoun()+' still works', 5000);
   }
-  if(_locked){ try{ _zwPlugin().lock().catch(function(){}); }catch(e){} }   // locked meanwhile: undo the unlock above
+  if(_locked){ window._lockSeq = (window._lockSeq|0) + 1; lockWallet(); }   // locked meanwhile: undo the unlock above
 }
 
 function seedPinDel(){if(_seedRevealBuf.length>0){_seedRevealBuf=_seedRevealBuf.slice(0,-1);updDots('seed-pin-dots','seed-pd',_seedRevealBuf);}}
@@ -5037,6 +5057,8 @@ async function _nativeRescan(h, label){
   var _nd = document.getElementById('netdot'); if(_nd) _nd.className = 'nd nsync';
   // Move the app's own sync position back too, or Refresh carries on from the old tip.
   W.scanHeight = h;
+  // Saved now: a lock or quit during the rescan must not leave the later start block.
+  if(W.wallet && h < W.wallet.restoreHeight) W.wallet.restoreHeight = h;
   if(h === 0){
     window._intentionalRescan = true;
     // Kept across a restart: otherwise a rescan cut short at block 0 would resume from the chain tip and skip everything.
@@ -5131,6 +5153,11 @@ async function doWipe(opts){
   _scPrep = null; _scPrepGen++; _sendMax = null;
   _nTxMeta = null; _nTxMetaAt = 0; _expandedTxids = {};
   _cpBuf = ''; _cpOld = ''; _cpFirst = ''; _cpPhase = 0; _cpBusy = false;
+  _clearTypedSecrets();
+  // Block heights of the deleted wallet must not be offered for the next one.
+  ['rescan-height','imp-restore-height'].forEach(function(id){ var e = document.getElementById(id); if(e) e.value = ''; });
+  selectSyncOpt(0, document.getElementById('sync-opt-0'));
+  document.getElementById('rescan-panel').style.display = 'none';
   for(var li = 0; li < STORAGE_KEYS.local.length; li++){
     try{ localStorage.removeItem(STORAGE_KEYS.local[li]); }catch(e){}
   }
@@ -5194,6 +5221,7 @@ function lockWallet(){
   _clearSeedDom();
   _sendMax = null;
   _cpBuf = ''; _cpOld = ''; _cpFirst = ''; _cpPhase = 0; _cpBusy = false;
+  _clearTypedSecrets();
   _syncGen++;
   _syncAbort = true;
   clearTimeout(_nextSyncTimer);

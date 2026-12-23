@@ -368,3 +368,80 @@ test('writeAtomic writes everything when the system writes in small pieces', () 
   try { writeAtomic(file, data); } finally { fs.writeSync = write; }
   assert.deepStrictEqual(fs.readFileSync(file), data);
 });
+
+test('a key file the Keychain can no longer open is reported, and a reset makes storage usable again', () => {
+  const dir = tmp();
+  let lost = false, backend = 'keychain';
+  const platform = {
+    secureBackend: () => backend, seal: fakePlatform.seal,
+    unseal: (b) => { if (lost) throw new Error('decrypt failed'); return fakePlatform.unseal(b); },
+  };
+  const first = new Sealer(dir, platform);
+  assert.equal(first.unreadable, false);
+  new SealedStore(first, 'web').set('a', '1');
+  const s = new Sealer(dir, platform), web = new SealedStore(s, 'web');
+  assert.equal(s.unreadable, false);
+  lost = true;
+  assert.equal(s.unreadable, true);
+  backend = 'weak';
+  assert.equal(s.unreadable, false);   // the Keychain itself is unavailable: nothing is known to be lost
+  backend = 'keychain';
+  web.clear(); s.reset(); lost = false;
+  web.set('b', '2');
+  assert.equal(web.get('b'), '2');
+  assert.equal(web.get('a'), null);
+});
+
+// Like the real core: a stop is forgotten until the scan has started reading blocks.
+function slowScan(engine, method, connectMs, scanMs) {
+  const call = engine.call;
+  let running = false, end = null;
+  engine.scans = 0;
+  engine.call = async function (m, p) {
+    if (m === 'stop_syncing') { if (running) end(); return {}; }
+    if (m !== method) return call.call(this, m, p);
+    engine.scans++;
+    await new Promise((r) => setTimeout(r, connectMs));
+    return new Promise((resolve) => {
+      let t = null;
+      end = () => { clearTimeout(t); running = false; resolve({ fetched: 5, height: 10 }); };
+      running = true;
+      t = setTimeout(end, scanMs);
+    });
+  };
+}
+
+test('a stop sent while the engine is still connecting ends the sync and the rescan', async () => {
+  for (const [method, run] of [['sync', (w) => w.sync()], ['rescan', (w) => w.rescanWallet({ height: 1 })]]) {
+    const { w, engine } = await setUpWallet(tmp());
+    await w.unlock({ pin: PIN });
+    await w.openWallet({ config: { mnemonic: 'seed words' } });
+    slowScan(engine, method, 60, 3000);
+    w.stopRepeat = 20;
+    const start = Date.now(), done = run(w);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(engine.scans, 1);
+    await w.stopSyncing();
+    await done;
+    assert.ok(Date.now() - start < 1500, method + ' went on after the stop');
+  }
+});
+
+test('a long sync is saved while it runs, not only at the end', async () => {
+  const { w, engine } = await setUpWallet(tmp());
+  await w.unlock({ pin: PIN });
+  await w.openWallet({ config: { mnemonic: 'seed words' } });
+  slowScan(engine, 'sync', 1, 1000);
+  w.stopRepeat = 20; w.saveEvery = 100;
+  let saves = 0;
+  const persist = w._persist;
+  w._persist = function () { saves++; return persist.call(this); };
+  const done = w.sync();
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok(saves >= 2, 'saved ' + saves + ' times');
+  await w.stopSyncing();
+  assert.strictEqual((await done).ok, true);
+  const scans = engine.scans;
+  await new Promise((r) => setTimeout(r, 150));
+  assert.strictEqual(engine.scans, scans, 'a stop ends it for good');
+});

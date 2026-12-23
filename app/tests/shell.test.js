@@ -80,3 +80,17 @@ test('the page can only load files from its own folder', () => {
   }
   assert.strictEqual(pageFile('/app/www', 'app://evil/index.html'), null);
 });
+
+test('a covered window does not lock the wallet, a hidden one does', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+  const body = /win\.on\('hide', (\(\) => \{[\s\S]*?\n  \})\);/.exec(src)[1];
+  const locks = (visible, appHidden) => {
+    let n = 0;
+    new Function('win', 'app', 'prefs', 'ctx', 'return ' + body)({ isVisible: () => visible }, { isHidden: () => appHidden },
+      () => ({ lockOnHide: true }), { autoLock: { request() { n++; } } })();
+    return n;
+  };
+  assert.equal(locks(true, false), 0);
+  assert.equal(locks(false, false), 1);
+  assert.equal(locks(true, true), 1);
+});

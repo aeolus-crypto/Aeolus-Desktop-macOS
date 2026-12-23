@@ -418,6 +418,7 @@
     set('dsk-key-sub', 'Required. Your wallet keys are sealed by your macOS Keychain.');
     var ks = $('dsk-key-st'); if (ks) { ks.textContent = i.keyring === 'keychain' ? 'Protected' : 'Missing'; ks.className = i.keyring === 'keychain' ? 'ok' : 'bad'; }
     keyringGate(i.keyring);
+    keyLostGate(i.keyring === 'keychain' && !!i.keyLost);
     torChip(i.torMode);
     bgPrefs(i);
     nodeKeys();
@@ -556,12 +557,32 @@
     if (!g) {
       g = el('div', { id: 'dsk-keyring' }, '<div class="b"><h2>The macOS Keychain is required</h2>' +
         '<p>Aeolus Wallet seals your wallet keys with your Mac\u2019s login Keychain, so no other program or user can read them. The Keychain isn\u2019t available right now.</p>' +
-        '<p>Unlock your login Keychain in Keychain Access, then reopen Aeolus Wallet.</p>' +
+        '<p>Quit and reopen Aeolus Wallet. If macOS asks to use the Keychain, enter your Mac login password and click Always Allow. If it doesn\u2019t ask, unlock your login Keychain in Keychain Access first.</p>' +
         '<button id="dsk-keyring-q">Quit Aeolus Wallet</button></div>');
       document.body.appendChild(g);
       $('dsk-keyring-q').addEventListener('click', function () { (D.quit || D.close)(); });
     }
     g.classList.toggle('on', state !== 'keychain');
+  }
+
+  // Without this, a reset Keychain leaves only the lock screen, where no PIN works and nothing can be deleted.
+  function keyLostGate(on) {
+    var g = $('dsk-keylost');
+    if (!on) { if (g) g.remove(); return; }
+    if (g) return;
+    g = el('div', { id: 'dsk-keylost', class: 'dsk-gate on' }, '<div class="b"><h2>Your Keychain can\u2019t open this wallet</h2>' +
+      '<p>The login Keychain on this Mac no longer has the key that protects your wallet. This happens after a Keychain reset or a move to another Mac.</p>' +
+      '<p>If you can restore the old Keychain, quit and do that first. Otherwise delete this copy and import your 25-word seed phrase. Your funds are safe only if you have those words.</p>' +
+      '<button id="dsk-keylost-q">Quit Aeolus Wallet</button> <button id="dsk-keylost-del">Delete this copy</button></div>');
+    document.body.appendChild(g);
+    $('dsk-keylost-q').addEventListener('click', function () { (D.quit || D.close)(); });
+    var armed = false;
+    $('dsk-keylost-del').addEventListener('click', async function () {
+      if (!armed) { armed = true; this.textContent = 'I have my 25 words. Delete it'; return; }
+      this.disabled = true;
+      await doWipe();
+      refreshDesktop();
+    });
   }
 
   function seedPage() {

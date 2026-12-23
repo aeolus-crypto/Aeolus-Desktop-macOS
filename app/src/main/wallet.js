@@ -18,6 +18,7 @@ const vaultkey = require('../core/vaultkey');
 
 const V2 = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const PREPARED_TTL = 180_000;
+const SAVE_EVERY = 10 * 60_000;
 // What the engine accepts in open_data (engine/aeolus_engine_main.cpp).
 const MAX_KEYS_B64 = 1 << 20;
 const MAX_CACHE_B64 = 62 << 20;
@@ -42,6 +43,8 @@ class WalletPlugin {
     this.openFailed = false;
     this.wiped = false;
     this.lastProgress = 0;
+    this.saveEvery = SAVE_EVERY;
+    this.stopRepeat = 1000;
     this.nodeUrl = '';
     this.sealer = sealer;
     this.stores = stores;
@@ -225,33 +228,50 @@ class WalletPlugin {
 
   setListener() { return { ok: true }; }
 
+  /** The engine forgets a stop that comes before it starts reading blocks, so a stop is repeated until the call ends. */
+  async _scan(method, params, wantStop = () => this.stopRequested) {
+    const timer = setInterval(() => { if (wantStop()) this.engine.call('stop_syncing').catch(() => {}); }, this.stopRepeat);
+    try { return await this.engine.call(method, params); } finally { clearInterval(timer); }
+  }
+
+  /** A long sync is paused and saved now and then, or a crash or a quick quit would lose hours of it. */
+  async _syncAndSave() {
+    for (;;) {
+      const start = Date.now();
+      let pause = false;
+      const r = await this._scan('sync', undefined, () => {
+        pause = pause || Date.now() - start >= this.saveEvery;
+        return pause || this.stopRequested;
+      });
+      if (r.fetched > 0) await this._persist();
+      if (!pause || !(r.fetched > 0) || this.stopRequested || this.wiped) return r;
+    }
+  }
+
   sync() {
     const stops = this.stops;
     return this._serial(async () => {
       if (stops !== this.stops) return { ok: true };   // stopped while it was waiting
       this.stopRequested = false;
-      // The engine forgets a stop that arrives before its scan has begun (it asks the node first), so repeat it.
-      const again = setInterval(() => { if (this.stopRequested) this.engine.call('stop_syncing').catch(() => {}); }, 500);
       try {
         if (!this.open) throw new Error('No wallet');
         let r;
-        try { r = await this.engine.call('sync'); }
+        try { r = await this._syncAndSave(); }
         catch (e) {
           // The local gateway port can change (Tor mode switch, gateway restart): point the engine at
           // the current one and try once more, so the user never has to reconnect by hand.
           if (!/not connected|no connection/i.test(String(e && e.message))) throw e;
           await this._connect(this.nodeUrl || 'https://node.lateo.dev:443');
           if (this.stopRequested) return { ok: true };
-          r = await this.engine.call('sync');
+          r = await this._syncAndSave();
         }
-        if (r.fetched > 0) await this._persist();
         delete r.receivedMoney;
         r.ok = true;
         return r;
       } catch (e) {
         if (this.stopRequested || this.wiped) return this.stopRequested ? { ok: true } : { ok: true, cancelled: true };
         throw e;
-      } finally { clearInterval(again); }
+      }
     });
   }
 
@@ -429,7 +449,7 @@ class WalletPlugin {
       this.auth.disarm();
       this.stopRequested = false;
       try { await this._connect(this.nodeUrl || 'https://node.lateo.dev:443'); } catch (_) {}
-      const r = await this.engine.call('rescan', { height: h });
+      const r = await this._scan('rescan', { height: h });
       try { await this._persist(); } catch (_) {}
       r.ok = true;
       return r;

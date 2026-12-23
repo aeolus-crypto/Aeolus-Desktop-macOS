@@ -141,3 +141,52 @@ test('a new send is not matched to an older wallet record of the same amount', (
   assert.equal(rows.length, 1);
   assert.equal(rows[0].swapTo, 'ZSD');
 });
+
+test('a wallet made offline keeps its creation time across a restart and starts before it', () => {
+  const store = {};
+  const ctx = vm.createContext({
+    W: { wallet: { address: 'Z', viewKey: '', _made: Date.now() - 30 * 86400_000 }, transactions: [] }, SK: 'k', _TXBAK_KEY: 'b', selectedNodeIdx: 0, autoConnect: true,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    console: { log() {}, warn() {}, error() {} }, navigator: { userAgent: '' }, _truncTxid: (x) => x, fixNodeUrl: (u) => u, isBuiltinNode: () => true,
+    BUILTIN_NODES: [{ url: 'n' }], normTxList: (l) => l, _foldFeeRows() {}, _pruneOrphanedPending: () => ({}), _restoreTxBackup() {},
+  });
+  vm.runInContext(fnSrc('save') + fnSrc('load') + fnSrc('_startFromTip'), ctx);
+  ctx.save();
+  ctx.W = { wallet: null, transactions: [], balances: {}, lockedBals: {}, scanHeight: 0 };
+  ctx.load();
+  assert.equal(ctx.W.wallet.restoreHeight, undefined);
+  const start = ctx._startFromTip(1_000_000);
+  assert.ok(start <= 1_000_000 - 30 * 720 - 720 && start > 1_000_000 - 32 * 720, String(start));
+  ctx.W.wallet.restoreHeight = start;
+  ctx.save(); ctx.W.wallet = null; ctx.load();
+  assert.equal(ctx.W.wallet.restoreHeight, start);
+  assert.equal(ctx.W.wallet._made, undefined);
+});
+
+test('nothing opens or syncs the wallet from the page while it is locked', async () => {
+  const cmds = [];
+  const ctx = vm.createContext({
+    _locked: true, _syncing: false, _syncGen: 1, _useWorker: true, _walletOpen: false, window: {}, console: { log() {}, warn() {}, error() {} },
+    W: { wallet: { address: 'Z', viewKey: 'v', mnemonic: null }, pin: null }, localStorage: { getItem: () => null }, _ENC_MNEMONIC_KEY: 'e',
+    fixNodeUrl: (u) => u, loadEngine: async () => {}, _startSyncWatchdog() {}, _wCmd: async (c) => { cmds.push(c); },
+  });
+  vm.runInContext(fnSrc('openFullWallet') + fnSrc('doBlockchainSync'), ctx);
+  await ctx.doBlockchainSync();
+  assert.equal(ctx._syncing, false);
+  await assert.rejects(ctx.openFullWallet(), /closed/);
+  assert.deepEqual(cmds, []);
+});
+
+test('PIN setup keeps the wallet it started with when another one is made meanwhile', async () => {
+  const saved = [];
+  const ctx = vm.createContext({
+    curWallet: { address: 'A', mnemonic: 'a' }, W: { wallet: null }, window: {}, console: { log() {}, warn() {}, error() {} }, setTimeout() {}, syncNow() {},
+    _pepperCache: null, _kdfCache: {}, _locked: false, localStorage: { setItem() {} }, fixNodeUrl: (u) => u, showLoad() {}, hideLoad() {}, toast() {}, save() {}, enterApp() {}, _clearSeedDom() {},
+    nativePost: async () => { ctx.curWallet = { address: 'B', mnemonic: 'b' }; throw new Error('offline'); },
+    _zwPlugin: () => ({ wipe: async () => {} }), saveSecure: async (pin, w) => { saved.push(w.address); }, _enrollSendPin: async () => true,
+  });
+  vm.runInContext(fnSrc('finishPinSetup'), ctx);
+  await ctx.finishPinSetup('258147', 'pin');
+  assert.deepEqual(saved, ['A']);
+  assert.equal(ctx.W.wallet.address, 'A');
+});
