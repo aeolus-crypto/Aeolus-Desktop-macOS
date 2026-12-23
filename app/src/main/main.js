@@ -216,9 +216,10 @@ const ZW_METHODS = {
   validateAddress: (w, a) => w.validateAddress(a),
   getReserveInfo: (w) => w.getReserveInfo(),
   enrollSendPin: (w, a) => {
+    const r = w.enrollSendPin(a);
     // The page saves the wallet right after this; Chromium would keep that in memory for seconds.
     setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); }, 300);
-    return w.enrollSendPin(a);
+    return r;
   },
   authorizeSend: (w, a) => w.authorizeSend(a),
   prepareTxs: (w, a) => w.prepareTxs(a),
