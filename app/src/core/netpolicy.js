@@ -16,4 +16,18 @@ function proxyPlan(mode, torStatus, socksPort) {
   return { ...DEAD };
 }
 
-module.exports = { proxyPlan };
+/** The Tor choice. Until the settings can be read it is 'all', so a read error never sends traffic out directly. */
+function torModeReader(settings) {
+  let last = null;
+  const mode = () => {
+    if (last) return last;
+    let m;
+    try { m = settings.get('tor_mode'); } catch (_) { return 'all'; }
+    last = m === 'onion' || m === 'all' ? m : 'off';
+    return last;
+  };
+  mode.chosen = (m) => { last = m; };
+  return mode;
+}
+
+module.exports = { proxyPlan, torModeReader };

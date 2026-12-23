@@ -22,11 +22,15 @@
       .replace(/\b[0-9a-fA-F]{8}\.\.\.[0-9a-fA-F]{6}\b/g, '[txid]')
       .replace(/\b(?:0x)?[0-9a-fA-F]{16,63}\b/g, '[hex]')
       .replace(/\b[a-z2-7]{16,56}\.onion\b/gi, '[onion]')
-      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[ip]')
+      .replace(/(\bTor |Chrome\/)?\b(?:\d{1,3}\.){3}\d{1,3}\b/g, function (m, version) { return version ? m : '[ip]'; })
       .replace(/\b(?:[0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b/g, '[ip]')
       .replace(/\b[1-9A-HJ-NP-Za-km-z]{50,}\b/g, '[b58]')
       .replace(SECRET_KV, function (_m, k, q) { return k + q + ':[redacted]'; })
       .replace(AMOUNT_KV, function (m, k, q) { return k + q + ':•'; })
+      .replace(/(["'](?:ZPH|ZSD|ZRS|ZYS|ZEPH)["']\s*:\s*)["']?-?\d[\d.]*(?:e[+-]?\d+)?["']?/gi, '$1"•"')
+      .replace(/\b\d+ atoms\b/g, '• atoms')
+      .replace(/\bfee \d[\d.]*/g, 'fee •')
+      .replace(/\bZEPH\w{1,8}\.\.\.\w{4,8}\b/g, '[address]')
       .replace(AMOUNT_TXT, function (m, a) { return '• ' + a; })
       .replace(BAL_RE, function (m, k) { return k + '=•'; });
   }

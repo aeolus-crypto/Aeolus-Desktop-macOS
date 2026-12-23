@@ -216,7 +216,11 @@ class WalletPlugin {
   }
 
   setDaemon({ url = '' }) {
-    return this._serial(async () => { if (this.open && url) await this._connect(url); return { ok: true }; });
+    return this._serial(async () => {
+      const to = url || this.nodeUrl;   // read when it runs: a node picked meanwhile must not be undone
+      if (this.open && to) await this._connect(to);
+      return { ok: true };
+    });
   }
 
   setListener() { return { ok: true }; }
@@ -226,6 +230,8 @@ class WalletPlugin {
     return this._serial(async () => {
       if (stops !== this.stops) return { ok: true };   // stopped while it was waiting
       this.stopRequested = false;
+      // The engine forgets a stop that arrives before its scan has begun (it asks the node first), so repeat it.
+      const again = setInterval(() => { if (this.stopRequested) this.engine.call('stop_syncing').catch(() => {}); }, 500);
       try {
         if (!this.open) throw new Error('No wallet');
         let r;
@@ -245,7 +251,7 @@ class WalletPlugin {
       } catch (e) {
         if (this.stopRequested || this.wiped) return this.stopRequested ? { ok: true } : { ok: true, cancelled: true };
         throw e;
-      }
+      } finally { clearInterval(again); }
     });
   }
 

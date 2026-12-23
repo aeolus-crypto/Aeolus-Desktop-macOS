@@ -990,6 +990,12 @@ function cycleSyncInterval(){
   if(sub) sub.textContent = _syncIntervalOptions[_syncIntervalIdx].label;
   localStorage.setItem('zw_sync_interval', String(_syncIntervalIdx));
   toast(_syncIntervalOptions[_syncIntervalIdx].label, 2000);
+  if(_nextSyncTimer && !_syncing && !_locked && W.wallet){
+    clearTimeout(_nextSyncTimer);
+    _nextSyncTimer = setTimeout(function(){
+      if(!_syncAbort && !_locked && !_syncing && W.wallet){ startSyncUI(); doBlockchainSync().finally(stopSyncUI); }
+    }, _syncIntervalMs);
+  }
 }
 function loadSyncInterval(){
   var saved = localStorage.getItem('zw_sync_interval');
@@ -1175,9 +1181,9 @@ async function emailDebugLog(){
     }
   }catch(e){ bgSection = '=== Background Sync ===\n(unavailable: ' + ((e && e.message) || 'error') + ')'; }
   info = 'Build: ' + AEOLUS_BUILD + '\n\n' + bgSection + '\n\n' + info;
-  var ok = false;
-  try{ ok = !!(window.Android && typeof window.Android.emailDebugLog === 'function' && window.Android.emailDebugLog(info)); }catch(e){}
-  if(ok){ toast('Opening your mail app…', 2500); return; }
+  var r = null;
+  try{ r = await window.Android.emailDebugLog(info); }catch(e){}
+  if(r && r.copied && r.opened){ toast('Log copied. Paste it into the email that opens, then send it.', 6000); return; }
   copyDebugLog(info);
   toast('No mail app found — log copied instead. Paste it into an email to aeoluswallet@protonmail.com', 6000);
 }
@@ -1803,13 +1809,15 @@ async function fetchPrices(){
   } catch(e){}
 
   var urls = [fixNodeUrl(W.nodeUrl || BUILTIN_NODES[0].url)];
-  BUILTIN_NODES.forEach(function(n){ if(!n.tor && urls.indexOf(n.url) < 0) urls.push(n.url); });
+  // With the onion node chosen, never ask the others: they would see this computer's IP address.
+  if(!isOnionUrl(urls[0])) BUILTIN_NODES.forEach(function(n){ if(!n.tor && urls.indexOf(n.url) < 0) urls.push(n.url); });
+  var maxMs = (window._torAll || isOnionUrl(urls[0])) ? 75000 : 15000;
   var lastErr = '';
   for(var k = 0; k < urls.length; k++){
     try{
       var p = window.__nativePrices && window.__nativePrices(urls[k]);
       if(!p) throw new Error('wallet plugin not available');
-      var r = await Promise.race([p, new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timed out')); }, 15000); })]);
+      var r = await Promise.race([p, new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timed out')); }, maxMs); })]);
       var ok = ['ZPH','ZSD','ZRS','ZYS'].every(function(a){ return typeof r[a] === 'number' && isFinite(r[a]) && r[a] > 0; });
       if(!ok) throw new Error('incomplete pricing record');
       W.prices = {ZPH:r.ZPH, ZSD:r.ZSD, ZRS:r.ZRS, ZYS:r.ZYS};
@@ -1817,6 +1825,7 @@ async function fetchPrices(){
       try { localStorage.setItem('zw_prices_cache', JSON.stringify(W.prices)); } catch(e){}
       try { if(W.rates) localStorage.setItem('zw_rates_cache', JSON.stringify(W.rates)); } catch(e){}
       save(); updBals();
+      if(_fiat() !== 'USD') refreshFx(false);
       return;
     }catch(e){
       lastErr = (e && e.message) || String(e);
@@ -2650,7 +2659,8 @@ function nativePost(url, body) {
 }
 
 async function pingOne(url){
-  if(isOnionUrl(url)){
+  var viaTor = window._torAll || isOnionUrl(url);
+  if(viaTor){
     var st=document.getElementById('node-test');
     var ready = await torReady(120000, function(s){ if(st){ st.textContent='Starting Tor… '+s+'s (first time can take a minute)'; st.style.color='var(--muted)'; } });
     if(!ready) return {ok:false, err:'Tor not connected yet — try again'};
@@ -2659,7 +2669,7 @@ async function pingOne(url){
   try{
     const d = await Promise.race([
       nativePost(url+'/json_rpc', {jsonrpc:'2.0',id:'0',method:'get_info',params:{}}),
-      new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),/\.onion(:|\/|$)/i.test(url)?50000:8000))
+      new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),viaTor?50000:8000))
     ]);
     if(d && d.result)return{ok:true,ms:Date.now()-start,height:d.result.height,url:url};
     return{ok:false, err:'bad response'};
@@ -2714,9 +2724,10 @@ async function failoverNode(){
   return true;
 }
 async function autoPickBestNode(){
-  const nodes=getAllNodes();
+  const nodes=getAllNodes(), pick=++_pickSeq;
   updSyncCard('sync','Pinging '+nodes.length+' nodes...',10);
   const results=await Promise.all(nodes.map(async(node,i)=>node.tor?{i,ok:false}:({i,...await pingNode(node.url)})));
+  if(pick!==_pickSeq) return;   // a node was picked by hand meanwhile
   const onlineHttps=results.filter(r=>r.ok && String(r.url||'').indexOf('https://')===0).sort((a,b)=>a.ms-b.ms);
   const onlineHttp=results.filter(r=>r.ok && String(r.url||'').indexOf('https://')!==0).sort((a,b)=>a.ms-b.ms);
   const online=onlineHttps.length>0 ? onlineHttps : onlineHttp;
@@ -2739,10 +2750,11 @@ async function autoPickBestNode(){
     toast('No nodes reachable',3000);
   }
 }
+var _pickSeq = 0;   // the latest node choice wins, whatever else restarts the sync meanwhile
 async function selectAndSaveNode(url, idx) {
   if (isOnionUrl(url) && !_torNoteShown) { _torPending = {url:url, idx:idx}; openSheet('sh-tor'); return; }
   url = fixNodeUrl(url);
-  var _prevIdx = selectedNodeIdx;
+  var _pick = ++_pickSeq;
   var _myGen = ++_syncGen;
   _syncFailCount = 0;
   selectedNodeIdx = idx;
@@ -2756,10 +2768,11 @@ async function selectAndSaveNode(url, idx) {
   if (dot) dot.className = 'nd nsync';
 
   var result = await pingNode(url);
-  if (_myGen !== _syncGen) return;
+  if (_pick !== _pickSeq || !W.wallet) return;
+  _myGen = ++_syncGen;
   if (result.ok) {
     autoConnect = false;
-    W.nodeUrl = result.url || url; save();
+    W.nodeUrl = result.url || url; selectedNodeIdx = idx; save(); updNodePage();
     if (dot) dot.className = 'nd nok';
     if (ping) ping.textContent = result.ms + 'ms';
     if (statusEl) { statusEl.textContent = '✓ Connected — Block ' + result.height.toLocaleString(); statusEl.style.color = 'var(--green)'; }
@@ -2769,12 +2782,13 @@ async function selectAndSaveNode(url, idx) {
     _connectedDaemonUrl = '';
     _daemonUnsynced = false;
     pauseSync().catch(function(){});
+    if(_walletOpen) _wCmd('setDaemon', {url:W.nodeUrl}).catch(function(){});   // also for background sync while locked
     await new Promise(function(r){ setTimeout(r, 300); });
-    if(_myGen !== _syncGen) return;
+    if(_myGen !== _syncGen || _locked) return;
     _syncAbort = false;
     setTimeout(function(){ if(_myGen !== _syncGen) return; startSyncUI(); doBlockchainSync().finally(stopSyncUI); }, 500);
   } else {
-    selectedNodeIdx = _prevIdx; updNodePage();
+    selectedNodeIdx = Math.max(0, BUILTIN_NODES.findIndex(function(n){ return n.url===W.nodeUrl || n.alt===W.nodeUrl; })); updNodePage();
     if (dot) dot.className = 'nd nerr';
     if (ping) ping.textContent = 'offline';
     if (statusEl) { statusEl.textContent = '❌ ' + (result.err || 'Node offline'); statusEl.style.color = 'var(--coral)'; }
@@ -5098,6 +5112,7 @@ async function doWipe(opts){
   try { _zwPlugin().wipe().catch(function(){}); } catch(_) {}
   window._qrBuilt = false;
   W={wallet:null,_hasPinSet:false,nodeUrl:'https://node.lateo.dev:443',balances:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},lockedBals:{ZPH:0,ZSD:0,ZRS:0,ZYS:0},prices:{ZPH:0,ZSD:1.00,ZRS:0,ZYS:1.00},transactions:[],scanHeight:0};
+  _pickSeq++; selectedNodeIdx = 0; autoConnect = true; updNodePage();
   _locked = false;
   goPage('page-onboard');
   var _secClearFailed = false;

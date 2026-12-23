@@ -43,7 +43,7 @@ const sh = (cmd, arg) => call('shell', cmd, arg);
 contextBridge.exposeInMainWorld('Android', {
   copySensitive: (t, kind) => { if (!t) return false; sh('copySensitive', { text: String(t), kind: kind === 'seed' ? 'seed' : 'addr' }); return true; },
   clearWalletCache: () => sh('clearWalletCache'),
-  emailDebugLog: (t) => { sh('emailDebugLog', String(t || '')); return true; },
+  emailDebugLog: (t) => sh('emailDebugLog', String(t || '')),
 });
 
 const desktopListeners = { privacy: new Set(), 'win-state': new Set(), 'lock-now': new Set(), 'win-focus': new Set() };

@@ -402,7 +402,7 @@
       b.addEventListener('click', async function () {
         var m = b.getAttribute('data-m');
         if (m === 'all') toast('Starting Tor… the first connection can take up to a minute', 4000);
-        await D.setTorMode(m);
+        try { await D.setTorMode(m); } catch (e) { toast(String((e && e.message) || e), 6000); }
         refreshDesktop();
       });
     });
@@ -410,6 +410,7 @@
   async function refreshDesktop() {
     if (!D.info) return;
     var i = await D.info();
+    window._torAll = i.torMode === 'all';
     document.querySelectorAll('.seg button[data-m]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-m') === i.torMode); });
     set('dsk-tor-sub', i.torMode === 'all' ? 'Every node request and price lookup goes through Tor. Slower, hides your IP from every node.'
       : i.torMode === 'off' ? 'Tor is off. The Aeolus.Onion node can\u2019t be used.' : 'Tor runs for the Aeolus.Onion node; price lookups use Tor while it runs. Clearnet nodes see your IP.');
