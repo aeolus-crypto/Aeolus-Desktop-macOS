@@ -82,9 +82,9 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
 
 The DMG is saved in its own folder, with the Mac it is for in its name:
 
-- `app/dist/apple-silicon/Aeolus-Wallet-v1.1-apple-silicon.dmg`
-- `app/dist/intel/Aeolus-Wallet-v1.1-intel.dmg`
-- `app/dist/intel-macos12/Aeolus-Wallet-v1.1-intel-macos12.dmg`
+- `app/dist/apple-silicon/Aeolus-Wallet-v1.1.1-apple-silicon.dmg`
+- `app/dist/intel/Aeolus-Wallet-v1.1.1-intel.dmg`
+- `app/dist/intel-macos12/Aeolus-Wallet-v1.1.1-intel-macos12.dmg`
 
 An Apple Silicon Mac can make all three. To test the Intel engine there too, install Rosetta first:
 `softwareupdate --install-rosetta`.

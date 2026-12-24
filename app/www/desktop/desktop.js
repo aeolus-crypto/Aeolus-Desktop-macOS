@@ -49,7 +49,7 @@
 
   function sidebar() {
     var s = el('aside', { id: 'dsk-side' });
-    s.innerHTML = '<div class="brand"><img src="aeolus_logo.png" alt=""><div><div class="n">Aeolus Wallet</div><div class="s">v1.1</div></div></div>' +
+    s.innerHTML = '<div class="brand"><img src="aeolus_logo.png" alt=""><div><div class="n">Aeolus Wallet</div><div class="s">v1.1.1</div></div></div>' +
       '<nav>' + TABS.map(function (t) { return '<button class="it" data-tab="' + t.id + '">' + ICON[t.icon] + '<span>' + t.label + '</span></button>'; }).join('') + '</nav>' +
       '<div class="grow"></div>' +
       '<div class="stat"><div class="r"><span><span class="dot" id="dsk-s-dot"></span>Node</span><span class="v" id="dsk-s-node">—</span></div>' +
@@ -381,7 +381,7 @@
       '<div class="seg"><button data-m="off">Off</button><button data-m="onion">Onion node</button><button data-m="all">All traffic</button></div></div>' +
       '<div id="dsk-nodekeys"></div>' +
       '<div class="row"><div><div style="font-weight:600">Key storage</div><div class="sub" id="dsk-key-sub">—</div></div><span id="dsk-key-st">—</span></div>' +
-      '<div class="row"><div><div style="font-weight:600">Version</div><div class="sub">Zephyr v2.3.0 wallet engine</div></div><span>Aeolus Wallet v1.1</span></div>' +
+      '<div class="row"><div><div style="font-weight:600">Version</div><div class="sub">Zephyr v2.3.0 wallet engine</div></div><span>Aeolus Wallet v1.1.1</span></div>' +
       '<div class="row" id="dsk-run-bg"><div><div style="font-weight:600">Keep running when closed</div><div class="sub">Closing the window hides Aeolus to the menu bar so it keeps syncing. Quit from the menu bar icon, with Cmd+Q or below.</div></div>' +
       '<div class="seg"><button data-p="run_in_bg" data-v="0">Off</button><button data-p="run_in_bg" data-v="1">On</button></div></div>' +
       '<div class="row" id="dsk-lock-idle"><div><div style="font-weight:600">Auto-lock</div><div class="sub">Lock after this long without using the wallet. It also locks when your screen locks or the computer sleeps.</div></div>' +
@@ -615,7 +615,7 @@
     };
   }
 
-  var VER = 'v1.1';
+  var VER = 'v1.1.1';
   var IC = {
     copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
   };
