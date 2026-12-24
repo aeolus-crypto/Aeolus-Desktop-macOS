@@ -7,6 +7,11 @@ on:
         type: choice
         options: [all, apple-silicon, intel, intel-macos12]
         default: all
+      apple_silicon_runner:
+        description: Which GitHub Mac builds the Apple Silicon app
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 permissions:
   contents: read
 jobs:
@@ -16,7 +21,7 @@ jobs:
       matrix:
         target: ${{ fromJSON(inputs.target == 'all' && '["apple-silicon", "intel", "intel-macos12"]' || format('["{0}"]', inputs.target)) }}
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.target == 'apple-silicon' && 'macos-26' || 'macos-15-intel' }}
+    runs-on: ${{ matrix.target == 'apple-silicon' && inputs.apple_silicon_runner || 'macos-15-intel' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
