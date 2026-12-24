@@ -190,3 +190,27 @@ test('PIN setup keeps the wallet it started with when another one is made meanwh
   assert.deepEqual(saved, ['A']);
   assert.equal(ctx.W.wallet.address, 'A');
 });
+
+test('showing the onion node by its short name never sets off the page observer again and again', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'www', 'desktop', 'desktop.js'), 'utf8');
+  const fn = /\n( {2}function onionName\(\) \{[\s\S]*?\n {2}\}\n)/.exec(src)[1];
+  const host = 'aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd.onion';
+  // Like the DOM: every write to a text is reported, also when the text stays the same.
+  const run = (text) => {
+    let value = text, queue = [], cb = null;
+    const parentNode = {};
+    const node = { nodeType: 3, parentNode, get nodeValue() { return value; }, set nodeValue(v) { value = v; queue.push({ type: 'characterData', target: node }); } };
+    const ctx = vm.createContext({
+      NodeFilter: { SHOW_TEXT: 4 },
+      document: { body: {}, createTreeWalker: () => { let done = false; return { nextNode: () => (done ? null : (done = true, node)) }; } },
+      MutationObserver: class { constructor(f) { cb = f; } observe() {} },
+    });
+    vm.runInContext(fn + 'onionName();', ctx);
+    queue.push({ type: 'characterData', target: node });
+    let rounds = 0;
+    while (queue.length && rounds < 50) { const ms = queue; queue = []; cb(ms); rounds++; }
+    return { value, rounds };
+  };
+  assert.equal(run('http://' + host + ':17767').value, 'aeolus.onion');
+  for (const t of ['http://' + host + ':17767', 'Connected to Aeolus.Onion', 'aeolusapp73rry….onion', 'aeolusapp73', 'aeolus.onion']) assert.ok(run(t).rounds < 5, t);
+});

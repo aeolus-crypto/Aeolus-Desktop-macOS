@@ -116,11 +116,12 @@
     };
   }
   // Show the onion node as "aeolus.onion" everywhere, never the long address.
+  // Write only a changed text: the observer sees every write, also one of the same text, and would run forever.
   function onionName() {
     var RE = /(https?:\/\/)?aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd\.onion(:17767)?/g, RE2 = /Aeolus\.Onion/g;
     var fix = function (root) {
       var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
-      while ((n = w.nextNode())) { var t = n.nodeValue; if (t.indexOf('aeolusapp73') >= 0 || t.indexOf('Aeolus.Onion') >= 0) n.nodeValue = t.replace(RE, 'aeolus.onion').replace(RE2, 'aeolus.onion'); }
+      while ((n = w.nextNode())) { var t = n.nodeValue; var v = t.replace(RE, 'aeolus.onion').replace(RE2, 'aeolus.onion'); if (v !== t) n.nodeValue = v; }
     };
     fix(document.body);
     new MutationObserver(function (ms) { ms.forEach(function (m) { if (m.type === 'characterData') { if (m.target.parentNode) fix(m.target.parentNode); } else m.addedNodes.forEach(function (x) { fix(x.nodeType === 3 ? x.parentNode || document.body : x); }); }); })
@@ -522,7 +523,7 @@
   function sideStatus() {
     try {
       var u = new URL(nodeUrl());
-      set('dsk-s-node', u.hostname.replace(/^(.{14}).*\.onion$/, '$1….onion'));
+      set('dsk-s-node', /\.onion$/.test(u.hostname) ? 'aeolus.onion' : u.hostname);
       var dot = $('netdot');
       $('dsk-s-dot').classList.toggle('ok', !!(dot && /nok|ok|synced/.test(dot.className) && !/nsync|nerr/.test(dot.className)));
       var st = $('dsk-s-st'), txt = ($('net-status-text') || {}).textContent || '';
