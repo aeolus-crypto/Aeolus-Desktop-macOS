@@ -12,6 +12,10 @@ on:
         type: choice
         options: [macos-26, macos-15]
         default: macos-26
+      library_only:
+        description: Build and test only the wallet library, no app
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -28,15 +32,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: command -v pkg-config || brew install pkgconf
       - uses: actions/cache@v4
         with:
-          path: |
-            macos/work/sources
-            macos/work/prefix-*
-          key: macos-deps-${{ matrix.target }}-${{ hashFiles('macos/deps.env', 'macos/build_engine.sh') }}
+          path: macos/work/ffi
+          key: macos-ffi-${{ matrix.target }}-${{ hashFiles('macos/ffi.env', 'macos/build_ffi.sh') }}
+      - name: Wallet library
+        run: |
+          case ${{ matrix.target }} in
+            apple-silicon) A=arm64 M=13.0 ;;
+            intel) A=x86_64 M=13.0 ;;
+            intel-macos12) A=x86_64 M=12.0 ;;
+          esac
+          MACOS_MIN=$M macos/build_ffi.sh $A
+          . macos/ffi.env
+          python3 -I macos/smoke_ffi.py macos/work/ffi/$A-$M/libzephyr_wallet_ffi.dylib "$FFI_VERSION"
       - run: ./build-${{ matrix.target }}.sh
+        if: ${{ !inputs.library_only }}
       - run: macos/check_app.sh app/dist/${{ matrix.target }}/*.dmg
+        if: ${{ !inputs.library_only }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,3 +59,4 @@ jobs:
             app/dist/${{ matrix.target }}/*.sha256
             app/resources/bin-mac/*/BUILDINFO*
             macos/work/check
+            macos/work/ffi/*/BUILDINFO-ffi
