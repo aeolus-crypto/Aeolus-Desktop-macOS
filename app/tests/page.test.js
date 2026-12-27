@@ -214,3 +214,58 @@ test('showing the onion node by its short name never sets off the page observer 
   assert.equal(run('http://' + host + ':17767').value, 'aeolus.onion');
   for (const t of ['http://' + host + ':17767', 'Connected to Aeolus.Onion', 'aeolusapp73rry….onion', 'aeolusapp73', 'aeolus.onion']) assert.ok(run(t).rounds < 5, t);
 });
+
+test('history: money sent to yourself shows as one row with only its fee, never as received or as a full send', () => {
+  const ctx = vm.createContext({ BigInt, Number, Object, Math, String, Date, _v2Name: (a) => (a === 'ZEPH' ? 'ZPH' : a), fromAtoms: (x) => Number(x) / 1e12, _isTxHash: (x) => /^[0-9a-f]{64}$/.test(x) });
+  vm.runInContext(fnSrc('_buildWalletHistory'), ctx);
+  const h = 'a'.repeat(64);
+  const rec = { hash: h, height: 146, fee: '27416600000', timestamp: 1000, confirmed: true, out: { asset: 'ZPH', amount: '0', self: true }, in: [] };
+  const mine = { type: 'out', self: true, combined: true, asset: 'ZPH', amount: 0, txid: h, confirmed: false, timestamp: 990 };
+  const [row, ...rest] = ctx._buildWalletHistory([rec], [mine], 1100).rows;
+  assert.equal(rest.length, 0);
+  assert.deepEqual([row.type, row.self, row.combined, row.amount, row.fee, row.confirmed], ['out', true, true, 0, 0.0274166, true]);
+  assert.equal(ctx._buildWalletHistory([rec], [], 1100).rows[0].combined, false);
+});
+
+function combineCtx(relay) {
+  const calls = [], text = {};
+  const ctx = vm.createContext({
+    BigInt, Number, Date, String, Math, console: { error() {} }, clearTimeout, setTimeout() {},
+    W: { nodeUrl: 'x', wallet: {}, scanHeight: 5, balances: { ZPH: 10 }, lockedBals: { ZPH: 1 }, transactions: [] },
+    _cbAsset: 'ZPH', _cbCoins: { ZPH: 3 }, _cbBusy: false, _sending: false, _swBusy: false, _locked: false, _scPrep: null, _syncAbort: false, _nextSyncTimer: 0,
+    _cbPending: { asset: 'ZPH', prep: { token: 't', fee: 500000000000n, amount: 9500000000000n, inputs: 3, left: 0 } },
+    fromAtoms: (x) => Number(x) / 1e12, fixNodeUrl: (u) => u, _withTimeout: (p) => p, pauseSync: async () => {},
+    _wCmd: async (cmd, p) => { calls.push(cmd); return relay(p); }, _discardPrep: () => calls.push('discard'), _lockedOf: (a) => ctx.W.lockedBals[a] || 0,
+    _cbShow() {}, _cbStatus: (t) => { text.status = t; }, _formatWalletError: (m) => m, save() {}, updBals() {}, renderRecentTxs() {}, renderAllTxs() {}, toast() {}, resumeBackgroundSync() {}, refreshSentTxStatus() {},
+  });
+  vm.runInContext(fnSrc('_isUncertainRelayErr') + fnSrc('_cbErr') + fnSrc('_executeCombine'), ctx);
+  return { ctx, calls, text };
+}
+
+test('combine: only the fee leaves the balance, the rest shows as unlocking', async () => {
+  const { ctx, calls } = combineCtx(async (p) => { assert.equal(p.token, 't'); return { txs: [{ hash: 'b'.repeat(64), fee: '500000000000' }] }; });
+  await ctx._executeCombine();
+  assert.deepEqual(calls, ['relayPrepared']);
+  assert.equal(ctx.W.balances.ZPH + ctx.W.lockedBals.ZPH, 10 + 1 - 0.5);
+  assert.equal(ctx.W.lockedBals.ZPH, 10.5);
+  const t = ctx.W.transactions[0];
+  assert.deepEqual([t.type, t.self, t.combined, t.amount, t.fee, t.txid, t.confirmed], ['out', true, true, 0, 0.5, 'b'.repeat(64), false]);
+  assert.equal(ctx._sending, false);
+});
+
+test('combine: a failed broadcast leaves balance and history alone and frees the wallet for the next send', async () => {
+  const { ctx, text } = combineCtx(async () => { throw new Error('timeout'); });
+  await ctx._executeCombine();
+  assert.equal(ctx.W.balances.ZPH, 10);
+  assert.equal(ctx.W.transactions.length, 0);
+  assert.match(text.status, /may have gone out/);
+  assert.equal(ctx._sending || ctx._cbBusy, false);
+});
+
+test('combine: a review closed or locked before the PIN broadcasts nothing', async () => {
+  const { ctx, calls } = combineCtx(async () => ({}));
+  ctx._locked = true;
+  await ctx._executeCombine();
+  assert.deepEqual(calls, ['discard']);
+  assert.match(fnSrc('closeSendConfirm'), /_cbPending = null/);
+});

@@ -140,6 +140,10 @@ char* zios_wallet_prepare_txs(zios_wallet*, const char* j, int sweep, char**) {
   return dup("{\"fee\":\"1\",\"amount\":\"2\",\"count\":1,\"sweep\":" + std::to_string(sweep) + ",\"len\":" +
              std::to_string(std::strlen(j)) + "}");
 }
+char* zios_wallet_coins(zios_wallet*, char**) { return dup("{\"ZPH\":3,\"ZSD\":0,\"ZRS\":0,\"ZYS\":1}"); }
+char* zios_wallet_prepare_combine(zios_wallet*, const char* asset, char**) {
+  return dup("{\"fee\":\"1\",\"amount\":\"2\",\"count\":1,\"inputs\":3,\"left\":0,\"asset\":\"" + esc(asset) + "\"}");
+}
 char* zios_wallet_relay_prepared(zios_wallet*, char**) { return dup("{\"txs\":[]}"); }
 void zios_wallet_discard_prepared(zios_wallet*) {}
 char* zios_wallet_rescan(zios_wallet*, uint64_t h, char**) { return dup("{\"height\":" + std::to_string(h) + "}"); }

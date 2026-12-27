@@ -84,8 +84,9 @@ char* zios_wallet_create_subaddress(zios_wallet* w, const char* label, int min_c
 /* {"total":{ZPH,ZSD,ZRS,ZYS},"unlocked":{...}} */
 char* zios_wallet_balances(zios_wallet* w, char** err);
 
-/* {"txs":[{hash,height|null,fee,timestamp,confirmations,confirmed,inPool,failed,locked,
- *          out:{asset,amount}|absent,in:[{asset,amount}]}],"viewOnly":bool} */
+/* self marks a transaction that paid only this wallet (amount is then 0: only the fee left).
+ * {"txs":[{hash,height|null,fee,timestamp,confirmations,confirmed,inPool,failed,locked,
+ *          out:{asset,amount,["self":true]}|absent,in:[{asset,amount}]}],"viewOnly":bool} */
 char* zios_wallet_tx_history(zios_wallet* w, char** err);
 
 char* zios_wallet_reserve_info(zios_wallet* w, char** err);
@@ -105,6 +106,16 @@ char* zios_wallet_reserve_info(zios_wallet* w, char** err);
  * The caller enforces the send PIN (and the review timeout) before calling.
  * zios_wallet_discard_prepared forgets it without broadcasting. */
 char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, char** err);
+
+/* Coins (unspent outputs) that can be spent now: {"ZPH":n,"ZSD":n,"ZRS":n,"ZYS":n} */
+char* zios_wallet_coins(zios_wallet* w, char** err);
+
+/* Like zios_wallet_prepare_txs, but merges the largest unlocked coins of one asset into the wallet's
+ * own primary address. Takes a limited number at a time; "left" is how many more could be merged by
+ * calling it again after the relay. Fails with "Nothing to combine" when there are fewer than two.
+ * Out: {"fee","amount","count","inputs":n,"left":n} */
+char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err);
+
 char* zios_wallet_relay_prepared(zios_wallet* w, char** err);
 void zios_wallet_discard_prepared(zios_wallet* w);
 

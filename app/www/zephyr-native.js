@@ -37,6 +37,8 @@
       stopSyncing: function ()  { return P.stopSyncing(); },
       createSubaddress: function (m) { return P.createSubaddress({ label: m.label || '', minCount: m.minCount || 0 }); },
       prepareTxs:      function (m) { return P.prepareTxs({ txConfigJson: m.txConfigJson, nodeUrl: m.nodeUrl || '', sweep: !!m.sweep }); },
+      getCoins:        function () { return P.getCoins(); },
+      prepareCombine:  function (m) { return P.prepareCombine({ asset: m.asset, nodeUrl: m.nodeUrl || '' }); },
       relayPrepared:   function (m) { return P.relayPrepared({ token: m.token, nodeUrl: m.nodeUrl || '' }); },
       discardPrepared: function () { return P.discardPrepared(); },
       getTxHistory: function () { return P.getTxHistory(); },

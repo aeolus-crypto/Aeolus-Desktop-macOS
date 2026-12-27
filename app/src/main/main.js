@@ -225,6 +225,8 @@ const ZW_METHODS = {
   },
   authorizeSend: (w, a) => w.authorizeSend(a),
   prepareTxs: (w, a) => w.prepareTxs(a),
+  getCoins: (w) => w.getCoins(),
+  prepareCombine: (w, a) => w.prepareCombine(a),
   relayPrepared: async (w, a) => {
     const r = await w.relayPrepared(a);
     ctx.alerts.markOwn(((r && r.txs) || []).map((t) => t && t.hash));

@@ -19,6 +19,9 @@ namespace {
 
 const char* const V2_ASSETS[] = {"ZPH", "ZSD", "ZRS", "ZYS"};
 
+// Coins merged per approval: one full transaction, so building and sending it stays quick over Tor.
+const size_t MAX_COMBINE = 120;
+
 using Writer = rapidjson::Writer<rapidjson::StringBuffer>;
 
 void key(Writer& w, const char* k) { w.Key(k); }
@@ -74,6 +77,16 @@ uint64_t parse_amount(const rapidjson::Value& v) {
     return static_cast<uint64_t>(x);
   }
   throw std::runtime_error("Bad amount");
+}
+
+// True for a transaction that pays only this wallet, in the asset it spends: a combine, or a send to yourself.
+bool pays_self(monero_wallet_full* x, const monero_outgoing_transfer& og) {
+  if (og.m_destinations.empty()) return og.m_amount && *og.m_amount == 0;
+  for (const auto& d : og.m_destinations) {
+    if (!d || !d->m_address || d->m_asset_type != og.m_asset_type) return false;
+    try { x->get_address_index(*d->m_address); } catch (...) { return false; }
+  }
+  return true;
 }
 
 const rapidjson::Value& member(const rapidjson::Value& o, const char* k) {
@@ -222,7 +235,9 @@ char* zios_wallet_tx_history(zios_wallet* w, char** err) {
         key(o, "out");
         o.StartObject();
         kv(o, "asset", og->m_asset_type);
-        kv(o, "amount", std::to_string(og->m_amount ? *og->m_amount : 0));
+        const bool self = pays_self(x, *og);
+        kv(o, "amount", std::to_string(!self && og->m_amount ? *og->m_amount : 0));
+        if (self) { key(o, "self"); o.Bool(true); }
         o.EndObject();
       }
       key(o, "in");
@@ -372,6 +387,61 @@ char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, 
     kv(o, "amount", std::to_string(amount));
     key(o, "count"); o.Uint(static_cast<unsigned>(txs.size()));
     if (minted > 0) kv(o, "minted", std::to_string(minted));
+    o.EndObject();
+    return finish(sb);
+  });
+}
+
+char* zios_wallet_coins(zios_wallet* w, char** err) {
+  return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
+    monero_wallet_full* x = need(w);
+    rapidjson::StringBuffer sb;
+    Writer o(sb);
+    o.StartObject();
+    for (const char* a : V2_ASSETS) { key(o, a); o.Uint64(x->count_unlocked_coins(a)); }
+    o.EndObject();
+    return finish(sb);
+  });
+}
+
+char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err) {
+  return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
+    monero_wallet_full* x = need(w);
+    w->prepared.clear();
+    if (x->is_view_only()) throw std::runtime_error("Wallet is view-only \xE2\x80\x94 unlock with your PIN and try again");
+    const std::string src = asset ? asset : "";
+    if (!is_v2(src)) throw std::runtime_error("Bad asset");
+    const std::string own = x->get_primary_address();
+
+    size_t left = 0;
+    std::vector<std::shared_ptr<monero_tx_wallet>> txs = x->combine_coins(src, MAX_COMBINE, left);
+    if (txs.empty()) throw std::runtime_error("Nothing to combine");
+
+    uint64_t fee = 0, amount = 0, inputs = 0;
+    for (const auto& tx : txs) {
+      if (!tx || !tx->m_metadata || tx->m_metadata->empty()) throw std::runtime_error("Built transaction has no relay data");
+      if (!tx->m_outgoing_transfer || !*tx->m_outgoing_transfer) throw std::runtime_error("Could not check the built transaction");
+      const auto& og = *tx->m_outgoing_transfer;
+      if (og->m_asset_type != src) throw std::runtime_error("Built transaction spends " + og->m_asset_type + ", not " + src);
+      if (og->m_destinations.empty()) throw std::runtime_error("Could not check the built transaction");
+      for (const auto& d : og->m_destinations) {
+        if (!d || !d->m_address || *d->m_address != own) throw std::runtime_error("Built transaction pays a different address");
+        if (d->m_amount) amount += *d->m_amount;
+      }
+      if (tx->m_fee) fee += *tx->m_fee;
+      inputs += tx->m_inputs.size();
+    }
+    if (inputs <= txs.size()) throw std::runtime_error("Nothing to combine");
+    w->prepared = txs;
+
+    rapidjson::StringBuffer sb;
+    Writer o(sb);
+    o.StartObject();
+    kv(o, "fee", std::to_string(fee));
+    kv(o, "amount", std::to_string(amount));
+    key(o, "count"); o.Uint(static_cast<unsigned>(txs.size()));
+    key(o, "inputs"); o.Uint64(inputs);
+    key(o, "left"); o.Uint64(left);
     o.EndObject();
     return finish(sb);
   });

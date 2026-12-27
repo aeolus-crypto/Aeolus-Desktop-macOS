@@ -6,7 +6,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const METHODS = [
   'warmUp', 'open', 'setDaemon', 'setListener', 'sync', 'stopSyncing', 'createKeys', 'restoreKeys',
   'createSubaddress', 'getPrices', 'getTxHistory', 'getBalances', 'validateAddress', 'getReserveInfo',
-  'enrollSendPin', 'authorizeSend', 'prepareTxs', 'relayPrepared', 'discardPrepared', 'rescanWallet',
+  'enrollSendPin', 'authorizeSend', 'prepareTxs', 'getCoins', 'prepareCombine', 'relayPrepared', 'discardPrepared', 'rescanWallet',
   'closeWallet', 'wipe', 'holdSecrets', 'httpPost', 'torStart', 'torStatus',
   'startBackgroundSync', 'stopBackgroundSync', 'setPaymentAlerts', 'getBgLog',
   'unlock', 'lock',

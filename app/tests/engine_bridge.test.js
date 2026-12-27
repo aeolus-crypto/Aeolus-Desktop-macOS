@@ -301,3 +301,38 @@ etest('deeply nested JSON from the page gets a clean error, never a crash', asyn
   assert.strictEqual(exits.length, 0);
   e.stop();
 });
+
+test('wallet.js: a combine needs the PIN, a known asset and the review token, like a send', async () => {
+  const { WalletPlugin } = require('../src/main/wallet');
+  const calls = [];
+  const w = Object.create(WalletPlugin.prototype);
+  let armed = false;
+  Object.assign(w, {
+    q: Promise.resolve(), open: true, _unlocked: true, prepared: null, nodeUrl: '', log() {},
+    auth: { disarm() { armed = false; }, consume() { const a = armed; armed = false; return a; } },
+    engine: { call: async (m, p) => { calls.push([m, p]); return m === 'prepare_combine' ? { fee: '1', amount: '2', count: 1, inputs: 3, left: 0 } : { txs: [] }; } },
+    _persist: async () => {},
+  });
+  for (const asset of ['', 'BTC', 'ZEPH', '__proto__']) await assert.rejects(w.prepareCombine({ asset }), /Bad asset/);
+  assert.strictEqual(calls.filter((c) => c[0] === 'prepare_combine').length, 0);
+  const r = await w.prepareCombine({ asset: 'ZSD', address: 'someone else' });
+  assert.deepStrictEqual(calls.find((c) => c[0] === 'prepare_combine')[1], { asset: 'ZSD' }, 'no address ever reaches the engine');
+  await assert.rejects(w.relayPrepared({ token: r.token }), /not authorized/);
+  armed = true;
+  await assert.rejects(w.relayPrepared({ token: 'x'.repeat(32) }), /no longer ready/);
+  armed = true;
+  await w.relayPrepared({ token: r.token });
+  assert.strictEqual(calls.filter((c) => c[0] === 'relay_prepared').length, 1);
+  w._unlocked = false;
+  await assert.rejects(w.prepareCombine({ asset: 'ZSD' }), /locked/);
+});
+
+etest('engine: coins and prepare_combine take an asset and nothing else', async () => {
+  const e = new Engine(STUB);
+  await e.call('create', { config: JSON.stringify({ password: 'p', networkType: 0 }) });
+  assert.strictEqual((await e.call('coins')).ZPH, 3);
+  assert.strictEqual((await e.call('prepare_combine', { asset: 'ZPH' })).asset, 'ZPH');
+  await assert.rejects(e.call('prepare_combine', {}), /Invalid request: asset/);
+  await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', address: 'x' }), /Invalid request: unknown field/);
+  e.stop();
+});

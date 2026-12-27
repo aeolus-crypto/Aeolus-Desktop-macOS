@@ -799,7 +799,7 @@
     if (ver) { var vs = ver.querySelector('span'); if (vs) vs.textContent = 'Aeolus Wallet ' + VER; }
     var colA = el('div', { class: 'm-col' }), colB = el('div', { class: 'm-col' });
     colA.appendChild(grp('Security', [$('cp-name') ? $('cp-name').closest('.si2') : rows['Change PIN'], dr[1], rows['View Seed Phrase']]));
-    colA.appendChild(grp('Wallet', [rows['Copy Address'], rows['Address Book'], rows['Display Currency'], rows['Rescan Wallet'], resc, rows['History from Wallet Records']]));
+    colA.appendChild(grp('Wallet', [rows['Copy Address'], rows['Address Book'], rows['Display Currency'], rows['Combine Coins'], rows['Rescan Wallet'], resc, rows['History from Wallet Records']]));
     colB.appendChild(grp('Privacy &amp; network', [dr[0], $('dsk-nodekeys'), rows['Node / RPC'], rows['Auto-Sync Interval']]));
     colB.appendChild(grp('Background &amp; auto-lock', [rows['Background Sync'], rows['Payment Alerts'], $('dsk-run-bg'), $('dsk-lock-idle'), $('dsk-lock-hide'), $('dsk-quit-row')]));
     colB.appendChild(grp('About', [ver, rows['Email Debug Log'], rows['Delete Wallet']]));

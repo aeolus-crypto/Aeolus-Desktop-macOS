@@ -8,7 +8,7 @@ const { EventEmitter } = require('events');
 const METHODS = new Set([
   'selftest', 'version', 'keys', 'validate_address', 'create', 'open_data', 'get_data', 'close', 'info',
   'set_daemon', 'sync', 'stop_syncing', 'create_subaddress', 'balances', 'tx_history', 'reserve_info',
-  'prepare_txs', 'relay_prepared', 'discard_prepared', 'rescan',
+  'coins', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'discard_prepared', 'rescan',
 ]);
 const EVENT_TYPES = new Set(['progress', 'balancesChanged', 'outputReceived', 'outputSpent']);
 const TIMEOUTS = { selftest: 120_000, version: 30_000, keys: 60_000, validate_address: 30_000, stop_syncing: 30_000 };

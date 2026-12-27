@@ -317,6 +317,7 @@ class WalletPlugin {
   _query(m) { return this._serial(async () => { if (!this.open) throw new Error('No wallet'); return this.engine.call(m); }); }
   getTxHistory() { return this._query('tx_history'); }
   getBalances() { return this._query('balances'); }
+  getCoins() { return this._query('coins'); }
   getReserveInfo() { return this._query('reserve_info'); }
 
   async validateAddress({ address = '' }) {
@@ -396,13 +397,24 @@ class WalletPlugin {
   prepareTxs({ txConfigJson = '{}', nodeUrl = '', sweep = false }) {
     this.auth.disarm();
     if (!txConfigShape(txConfigJson)) return Promise.reject(new Error('Bad transaction config'));
+    return this._prepare(nodeUrl, 'prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 });
+  }
+
+  /** Merges many small coins of one asset into the wallet's own address; relayed like a send, with the PIN. */
+  prepareCombine({ asset = '', nodeUrl = '' }) {
+    this.auth.disarm();
+    if (!V2.has(asset)) return Promise.reject(new Error('Bad asset'));
+    return this._prepare(nodeUrl, 'prepare_combine', { asset });
+  }
+
+  _prepare(nodeUrl, method, params) {
     if (!this._unlocked) return Promise.reject(new Error('Wallet is locked — enter your PIN'));
     return this._serial(async () => {
       await this._clearPrepared();
       try {
         if (!this.open) throw new Error('No wallet');
         if (nodeUrl) await this._connect(nodeUrl);
-        const r = await this.engine.call('prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 });
+        const r = await this.engine.call(method, params);
         const token = crypto.randomBytes(16).toString('hex');
         this.prepared = { token, at: Date.now() };
         r.token = token;
