@@ -359,7 +359,7 @@ class WalletPlugin {
     this.auth.disarm();
     if (this.combine.dropReview() || this.prepared) {
       this.prepared = null;
-      if (this.open) this.engine.call('discard_prepared').catch(() => {});
+      if (this.open && !this.combine.running) this.engine.call('discard_prepared').catch(() => {});
     }
     for (const s of this.stores) { try { s.forget(); } catch (_) {} }
     if (this.sealer) this.sealer.forgetKey();

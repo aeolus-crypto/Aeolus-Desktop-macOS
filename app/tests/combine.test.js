@@ -330,3 +330,14 @@ test('combine: the page opening the same wallet again after a failed sync does n
   const e = await t.finished;
   assert.deepStrictEqual([e.state, e.joined], ['done', 600]);
 });
+
+test('combine: locking with an expired send review open does not discard the batch that is being built', async () => {
+  const t = make(Array(10).fill(1000));
+  const r = await t.w.prepareCombine({ asset: 'ZRS' });
+  t.arm();
+  t.engine.hook = async (m) => { if (m === 'relay_prepared') await t.w.lock(); };
+  const started = t.w.startCombine({ token: r.token });
+  t.w.prepared = { token: 'x', at: Date.now() - 200_000 };
+  await started;
+  assert.strictEqual((await t.finished).state, 'done');
+});
