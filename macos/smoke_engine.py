@@ -1,26 +1,32 @@
+# The engine on its own: sandbox, create, wrong password, reopen, restore. No network.
 import json
+import os
 import platform
 import subprocess
 import sys
+import tempfile
 import threading
 
-ENGINE = sys.argv[1]
-PASSWORD = "smoke-test-only-not-a-wallet"
+ENGINE, VERSION = sys.argv[1], sys.argv[2]
 
 
 class Engine:
-    def __init__(self, path):
+    def __init__(self, path, folder):
         cmd = [path]
         if platform.machine() == "arm64" and "x86_64" in subprocess.run(
                 ["lipo", "-archs", path], capture_output=True, text=True).stdout:
             cmd = ["arch", "-x86_64", path]
         self.translated = cmd[0] == "arch"
-        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={"AEOLUS_WALLET_DIR": folder})
         self.next_id = 0
-        timer = threading.Timer(120, self.p.kill)
+        self.ready = self.timed(120, self.read)
+
+    def timed(self, seconds, work):
+        timer = threading.Timer(seconds, self.p.kill)
         timer.start()
         try:
-            self.ready = self.read()
+            return work()
         finally:
             timer.cancel()
 
@@ -30,25 +36,28 @@ class Engine:
             raise SystemExit("engine exited (status %s)" % self.p.wait())
         return json.loads(line)
 
-    def call(self, method, params=None, timeout=300):
+    def ask(self, method, **params):
         self.next_id += 1
-        self.p.stdin.write(json.dumps({"id": self.next_id, "m": method, "p": params or {}}) + "\n")
+        self.p.stdin.write(json.dumps({"id": self.next_id, "m": method, "p": params}) + "\n")
         self.p.stdin.flush()
-        timer = threading.Timer(timeout, self.p.kill)
-        timer.start()
-        try:
+
+        def answer():
             while True:
                 msg = self.read()
                 if msg.get("id") == self.next_id:
-                    if not msg.get("ok"):
-                        raise SystemExit("%s failed: %s" % (method, msg.get("e")))
-                    return msg.get("r")
-        finally:
-            timer.cancel()
+                    return msg
+        return self.timed(300, answer)
+
+    def call(self, method, **params):
+        msg = self.ask(method, **params)
+        if not msg.get("ok"):
+            raise SystemExit("%s failed: %s" % (method, msg.get("e")))
+        return msg["r"]
 
     def close(self):
         self.p.stdin.close()
-        self.p.wait(timeout=30)
+        if self.p.wait(timeout=30) != 0:
+            raise SystemExit("the engine did not end cleanly")
 
 
 def check(cond, what):
@@ -57,31 +66,31 @@ def check(cond, what):
         raise SystemExit(1)
 
 
-e = Engine(ENGINE)
-d = e.ready.get("d", {})
-print("ready: version %s, sandbox %s" % (d.get("version"), json.dumps(d.get("sandbox"))))
-check(e.ready.get("ev") == "ready", "ready event")
-sb = d.get("sandbox", {})
-if e.translated and sb.get("dumpable") is not False:
-    print("  note  debugger protection can't be checked under Rosetta")
-else:
-    check(sb.get("dumpable") is False, "debugger attach denied (PT_DENY_ATTACH)")
-check(sb.get("coreLimitZero") is True, "core dumps off")
-check(sb.get("crashHandler") is True, "crash handler")
-check(sb.get("seatbelt") is True, "Seatbelt profile (no exec)")
+with tempfile.TemporaryDirectory() as top:
+    folder = os.path.join(top, "wallet")
+    os.mkdir(folder)
+    a, b, outside = os.path.join(folder, "a"), os.path.join(folder, "b"), os.path.join(top, "outside")
+    e = Engine(ENGINE, folder)
+    d = e.ready["d"]
+    print("ready: " + json.dumps(d))
+    check(d["version"] == "zephyr-wallet-ffi " + VERSION and d["network"] == "mainnet", "version " + VERSION + ", mainnet")
+    sb = d["sandbox"]
+    if e.translated and sb["dumpable"] is not False:
+        print("  note  debugger protection can't be checked under Rosetta")
+    else:
+        check(sb["dumpable"] is False, "debugger attach denied (PT_DENY_ATTACH)")
+    check(sb["coreLimitZero"] is True and sb["crashHandler"] is True, "no core dumps")
+    check(sb["seatbelt"] is True, "Seatbelt profile")
+    check(e.call("selftest")["ok"] is True, "self-test")
 
-st = e.call("selftest")
-check(st.get("ok") is True, "slow-hash known answers (%s failed)" % st.get("failed"))
-
-e.call("create", {"config": json.dumps({"password": PASSWORD, "networkType": 0, "language": "English"})})
-info = e.call("info")
-address = info.get("primaryAddress") or info.get("address")
-check(bool(address), "wallet created in memory")
-data = e.call("get_data", {"password": PASSWORD})
-e.call("close")
-e.call("open_data", {"password": PASSWORD, "keys": data["keys"], "cache": data.get("cache", "")})
-info2 = e.call("info")
-check((info2.get("primaryAddress") or info2.get("address")) == address, "reopened from export, same address")
-e.call("close")
-e.close()
-print("smoke test passed")
+    seed = e.call("keys", file=a, password="first")
+    check(e.ask("open", file=a, password="wrong").get("c") == 9, "wrong password refused")
+    e.call("open", file=a, password="first")
+    check(e.call("info")["address"] == seed["address"], "wallet reopened, same address")
+    e.call("create", file=b, password="second", mnemonic=seed["mnemonic"], restoreHeight=500)
+    check(e.call("info")["address"] == seed["address"], "restored from the seed, same address")
+    check(e.call("node")["restoreHeight"] == 500, "start height kept")
+    check(not e.ask("create", file=outside, password="x", mnemonic=seed["mnemonic"], restoreHeight=0)["ok"]
+          and not os.path.exists(outside), "no wallet outside its folder")
+    e.close()
+print("engine smoke test passed")

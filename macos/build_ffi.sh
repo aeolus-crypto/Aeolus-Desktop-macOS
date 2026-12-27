@@ -11,35 +11,29 @@ case "$A" in
   *) echo "usage: $0 <arm64|x86_64>" >&2; exit 2 ;;
 esac
 [ "$(uname -s)" = Darwin ] || { echo "macos/build_ffi.sh runs on macOS" >&2; exit 2; }
-for T in git rustup shasum otool vtool lipo; do
+for T in git rustup shasum otool lipo; do
   command -v "$T" >/dev/null || { echo "missing tool: $T" >&2; exit 2; }
 done
 
 WORK="$ROOT/macos/work"
 SRC="$WORK/ffi-src"
 OUT="$WORK/ffi/$A-$MIN"
-LIBS="libzephyr_wallet_ffi.a libzephyr_wallet_ffi.dylib"
+LIB=libzephyr_wallet_ffi.a
 STAMP="$(cat "$ROOT/macos/ffi.env" "$0" | shasum -a 256 | cut -d' ' -f1)"
 
 check() {
-  local L N MINOS
-  for L in $LIBS; do
-    [ "$(lipo -archs "$OUT/$L" | tr -d ' ')" = "$A" ] || { echo "$L is not $A" >&2; return 1; }
-  done
-  MINOS="$(vtool -show-build "$OUT/libzephyr_wallet_ffi.dylib" | awk '/minos/{print $2; exit}')"
-  [ "$MINOS" = "$MIN" ] || { echo "the library needs macOS ${MINOS:-?}, not $MIN" >&2; return 1; }
+  local N
+  [ "$(lipo -archs "$OUT/$LIB" | tr -d ' ')" = "$A" ] || { echo "$LIB is not $A" >&2; return 1; }
   # both load commands: LC_BUILD_VERSION (minos) and LC_VERSION_MIN_MACOSX (version)
-  N="$(otool -l "$OUT/libzephyr_wallet_ffi.a" | awk '
+  N="$(otool -l "$OUT/$LIB" | awk '
     $1=="cmd"{c=$2}
     (c=="LC_BUILD_VERSION" && $1=="minos") || (c=="LC_VERSION_MIN_MACOSX" && $1=="version"){print $2}' |
     sort -t. -k1,1n -k2,2n | uniq -c)"
-  [ -n "$N" ] || { echo "no macOS version in the static library" >&2; return 1; }
+  [ -n "$N" ] || { echo "no macOS version in $LIB" >&2; return 1; }
   awk -v min="$MIN" 'BEGIN{split(min,m,".")} {split($2,v,"."); if (v[1]+0>m[1]+0 || (v[1]+0==m[1]+0 && v[2]+0>m[2]+0)) bad=1} END{exit bad}' <<<"$N" ||
     { echo "objects built for a newer macOS than $MIN:" >&2; echo "$N" >&2; return 1; }
-  otool -L "$OUT/libzephyr_wallet_ffi.dylib" | tail -n +3 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/)' &&
-    { echo "links outside the system" >&2; return 1; }
   (cd "$OUT" && shasum -a 256 -c --quiet SHA256SUMS)
-  echo "== zephyr-wallet-ffi $FFI_VERSION ($A): macOS $MINOS, objects:" $N
+  echo "== zephyr-wallet-ffi $FFI_VERSION ($A), objects:" $N
 }
 
 if [ "$(cat "$OUT/.stamp" 2>/dev/null)" = "$STAMP" ]; then check; exit 0; fi
@@ -67,10 +61,10 @@ unset RUSTFLAGS CFLAGS CPPFLAGS LDFLAGS CPATH LIBRARY_PATH
 (cd "$SRC/zephyr-wallet-ffi" &&
   cargo build --release --locked --no-default-features -p zephyr-wallet-ffi --target "$TRIPLE")
 
-for L in $LIBS; do cp "$CARGO_TARGET_DIR/$TRIPLE/release/$L" "$OUT/$L"; done
+cp "$CARGO_TARGET_DIR/$TRIPLE/release/$LIB" "$OUT/$LIB"
 mkdir -p "$OUT/include"
 cp "$SRC/zephyr-wallet-ffi/include/zephyr_wallet_ffi.h" "$OUT/include/"
-(cd "$OUT" && shasum -a 256 $LIBS include/zephyr_wallet_ffi.h > SHA256SUMS)
+(cd "$OUT" && shasum -a 256 $LIB include/zephyr_wallet_ffi.h > SHA256SUMS)
 {
   echo "zephyr-wallet-ffi $FFI_VERSION, $A, macOS $MIN+, $(rustc --version)"
   grep . <<<"$FFI_REPOS"

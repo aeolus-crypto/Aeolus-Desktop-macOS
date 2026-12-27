@@ -41,14 +41,7 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
 
    - [Node.js 22](https://nodejs.org/en/download): choose v22 and the macOS installer (`.pkg`).
    - [CMake](https://cmake.org/download/): get the macOS universal `.dmg` and drag CMake to Applications.
-   - pkgconf: install [Homebrew](https://brew.sh), follow the "Next steps" it prints, then run:
-
-   ```sh
-   brew install pkgconf
-   ```
-
-   Homebrew no longer supports Intel Macs, or macOS 14 and older. It may still work there, with
-   warnings, and it compiles pkgconf on your Mac. pkgconf is a small package.
+   - [Rust](https://rustup.rs): run the command shown there. The build fetches the compiler version it needs.
 
 3. Download the source and go into its folder. The folder's full path must not contain spaces.
 
@@ -69,10 +62,10 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
    and Node.js must be 22.12 or newer.
 
    ```sh
-   export PATH="/Applications/CMake.app/Contents/bin:$PATH"
+   export PATH="/Applications/CMake.app/Contents/bin:$HOME/.cargo/bin:$PATH"
    node --version
    cmake --version
-   pkg-config --version
+   rustup --version
    ```
 
    The `export` line lasts until you close the window. Run it again in a new one.
@@ -82,9 +75,9 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
 
 The DMG is saved in its own folder, with the Mac it is for in its name:
 
-- `app/dist/apple-silicon/Aeolus-Wallet-v1.3.2-apple-silicon.dmg`
-- `app/dist/intel/Aeolus-Wallet-v1.3.2-intel.dmg`
-- `app/dist/intel-macos12/Aeolus-Wallet-v1.3.2-intel-macos12.dmg`
+- `app/dist/apple-silicon/Aeolus-Wallet-v1.4.0-apple-silicon.dmg`
+- `app/dist/intel/Aeolus-Wallet-v1.4.0-intel.dmg`
+- `app/dist/intel-macos12/Aeolus-Wallet-v1.4.0-intel-macos12.dmg`
 
 An Apple Silicon Mac can make all three. To test the Intel engine there too, install Rosetta first:
 `softwareupdate --install-rosetta`.
@@ -139,8 +132,10 @@ Touch ID is off, because it needs a paid Apple Developer account.
 | Folder | What it is |
 |---|---|
 | `app/` | The Electron app, its tests and packaging |
-| `engine/` | `aeolus-engine`, the wallet process the app talks to |
-| `zephyr-engine/` | Pinned Zephyr sources and patches |
-| `macos/` | Build scripts for the engine, Tor and the app |
+| `engine/` | `aeolus-engine`, the process that holds the keys. It runs in a sandbox and can only use the wallet folder and the app's own connection |
+| `macos/` | Build scripts for the engine, Tor and the app. `ffi.env` pins the source of the wallet engine, zephyr-wallet-ffi |
 
 The build scripts run the app's tests. To run them on their own: `cd app && npm ci && npm test`.
+
+`macos/chain_test.sh` runs the app's wallet code and engine on a private test chain, with sends, swaps and
+combines, and upgrades a wallet made by v1.3.2. It needs Python 3 and some minutes.

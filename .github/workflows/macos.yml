@@ -12,10 +12,10 @@ on:
         type: choice
         options: [macos-26, macos-15]
         default: macos-26
-      library_only:
-        description: Build and test only the wallet library, no app
+      chain_test:
+        description: Also test sends, swaps, combines and the upgrade from 1.3.2 on a private chain
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 jobs:
@@ -36,20 +36,8 @@ jobs:
         with:
           path: macos/work/ffi
           key: macos-ffi-${{ matrix.target }}-${{ hashFiles('macos/ffi.env', 'macos/build_ffi.sh') }}
-      - name: Wallet library
-        run: |
-          case ${{ matrix.target }} in
-            apple-silicon) A=arm64 M=13.0 ;;
-            intel) A=x86_64 M=13.0 ;;
-            intel-macos12) A=x86_64 M=12.0 ;;
-          esac
-          MACOS_MIN=$M macos/build_ffi.sh $A
-          . macos/ffi.env
-          python3 -I macos/smoke_ffi.py macos/work/ffi/$A-$M/libzephyr_wallet_ffi.dylib "$FFI_VERSION"
       - run: ./build-${{ matrix.target }}.sh
-        if: ${{ !inputs.library_only }}
       - run: macos/check_app.sh app/dist/${{ matrix.target }}/*.dmg
-        if: ${{ !inputs.library_only }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,4 +47,18 @@ jobs:
             app/dist/${{ matrix.target }}/*.sha256
             app/resources/bin-mac/*/BUILDINFO*
             macos/work/check
-            macos/work/ffi/*/BUILDINFO-ffi
+  chain-test:
+    if: ${{ inputs.chain_test }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: ${{ fromJSON(inputs.target == 'all' && '["apple-silicon", "intel"]' || inputs.target == 'apple-silicon' && '["apple-silicon"]' || '["intel"]') }}
+    name: chain test ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac == 'apple-silicon' && inputs.apple_silicon_runner || 'macos-15-intel' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: macos/chain_test.sh

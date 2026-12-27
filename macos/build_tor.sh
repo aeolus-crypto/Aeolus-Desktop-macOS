@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/macos/deps.env"
-export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN" LC_ALL=C TZ=UTC
+export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN" LC_ALL=C TZ=UTC PKG_CONFIG=false
 SRC="$ROOT/macos/work/sources"
 NP="$(getconf _NPROCESSORS_ONLN)"
 mkdir -p "$SRC"

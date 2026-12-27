@@ -16,7 +16,7 @@ stop() { echo "$*" >&2; exit 1; }
 [ "$(uname -s)" = Darwin ] || stop "This script runs on a Mac."
 case "$ROOT" in *[[:space:]]*) stop "Move this folder to a path without spaces: $ROOT" ;; esac
 xcode-select -p >/dev/null 2>&1 || stop "Install Apple's command line tools first: xcode-select --install"
-for T in cmake pkg-config node npm python3; do
+for T in cmake rustup node npm python3; do
   command -v "$T" >/dev/null || stop "Missing: $T. See step 2 of Build it in README.md."
 done
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
@@ -30,6 +30,7 @@ cd "$ROOT/app"
 npm ci
 if arch "-$CPU" /usr/bin/true 2>/dev/null; then
   export TOR_TEST_BINARY="$ROOT/app/resources/bin-mac/$BIN_NAME/tor"
+  export AEOLUS_ENGINE="$ROOT/app/resources/bin-mac/$BIN_NAME/aeolus-engine"
 fi
 npm test
 npm run www

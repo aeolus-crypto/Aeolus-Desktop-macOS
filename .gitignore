@@ -4,7 +4,6 @@ app/build/
 app/dist/
 app/resources/bin-mac/
 engine/build*/
-zephyr-engine/work/
 macos/work/
 *.dmg
 *.pkg
