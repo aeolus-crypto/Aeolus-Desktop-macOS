@@ -220,52 +220,134 @@ test('history: money sent to yourself shows as one row with only its fee, never 
   vm.runInContext(fnSrc('_buildWalletHistory'), ctx);
   const h = 'a'.repeat(64);
   const rec = { hash: h, height: 146, fee: '27416600000', timestamp: 1000, confirmed: true, out: { asset: 'ZPH', amount: '0', self: true }, in: [] };
-  const mine = { type: 'out', self: true, combined: true, asset: 'ZPH', amount: 0, txid: h, confirmed: false, timestamp: 990 };
+  const mine = { type: 'out', self: true, asset: 'ZPH', amount: 0, txid: h, confirmed: false, timestamp: 990 };
   const [row, ...rest] = ctx._buildWalletHistory([rec], [mine], 1100).rows;
   assert.equal(rest.length, 0);
-  assert.deepEqual([row.type, row.self, row.combined, row.amount, row.fee, row.confirmed], ['out', true, true, 0, 0.0274166, true]);
-  assert.equal(ctx._buildWalletHistory([rec], [], 1100).rows[0].combined, false);
+  assert.deepEqual([row.type, row.self, row.amount, row.fee, row.confirmed], ['out', true, 0, 0.0274166, true]);
 });
 
-function combineCtx(relay) {
-  const calls = [], text = {};
+// The page's own combine, balance and History code, with a fake engine reply behind _wCmd.
+function combinePage() {
+  const store = {}, els = {}, calls = [];
+  const el = (id) => (els[id] = els[id] || { id, textContent: '', innerHTML: '', style: {}, classList: { toggle() {} }, querySelector: () => (els[id + '>'] = els[id + '>'] || {}), querySelectorAll: () => [] });
   const ctx = vm.createContext({
-    BigInt, Number, Date, String, Math, console: { error() {} }, clearTimeout, setTimeout() {},
-    W: { nodeUrl: 'x', wallet: {}, scanHeight: 5, balances: { ZPH: 10 }, lockedBals: { ZPH: 1 }, transactions: [] },
-    _cbAsset: 'ZPH', _cbCoins: { ZPH: 3 }, _cbBusy: false, _sending: false, _swBusy: false, _locked: false, _scPrep: null, _syncAbort: false, _nextSyncTimer: 0,
-    _cbPending: { asset: 'ZPH', prep: { token: 't', fee: 500000000000n, amount: 9500000000000n, inputs: 3, left: 0 } },
-    fromAtoms: (x) => Number(x) / 1e12, fixNodeUrl: (u) => u, _withTimeout: (p) => p, pauseSync: async () => {},
-    _wCmd: async (cmd, p) => { calls.push(cmd); return relay(p); }, _discardPrep: () => calls.push('discard'), _lockedOf: (a) => ctx.W.lockedBals[a] || 0,
-    _cbShow() {}, _cbStatus: (t) => { text.status = t; }, _formatWalletError: (m) => m, save() {}, updBals() {}, renderRecentTxs() {}, renderAllTxs() {}, toast() {}, resumeBackgroundSync() {}, refreshSentTxStatus() {},
+    console: { log() {}, warn() {}, error() {} }, setTimeout() {}, clearTimeout, el, els, calls, store,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+    document: { getElementById: el, querySelector: () => null },
+    W: { nodeUrl: 'x', wallet: { address: 'A' }, scanHeight: 5, balances: {}, lockedBals: {}, transactions: [], prices: { ZPH: 1, ZSD: 1, ZRS: 2, ZYS: 1 } },
+    _locked: false, _sending: false, _swBusy: false, _useWorker: true, _scPrep: null, _totZeph: 0, _expandedTxids: {}, swFrom: 'ZRS', _txPage: 0, _txPageSize: 20, txSortOrder: 'newest',
+    SW_ASSETS: { ZPH: { tk: 'ZPH' }, ZRS: { tk: 'ZRS' } }, ASSET_COLOR: {}, ASSET_BG: {},
+    _balHidden: () => false, fmtFiat: (v) => '$' + v.toFixed(2), setText: (id, t) => { el(id).textContent = t; }, _renderTotCard() {}, _prunePendSwaps: () => [], fromAtoms: (x) => Number(x) / 1e12,
+    _atomsFmt: (x) => (Number(x) / 1e12).toFixed(6), _v2Name: (a) => a, _isTxHash: (x) => /^[0-9a-f]{64}$/.test(x), htmlEsc: (x) => String(x), _fmtDateTime: () => 'today', expireStalePending() {}, save() {}, swRefresh() {}, swCloseMenus() {}, toast() {}, _fitHome() {},
+    _authNoun: () => 'PIN', _pinLen: () => 6, _showDots() {}, updDots() {}, _scTexts() {}, _scAuthShow() {}, _scFeeRows: (...a) => { ctx.fee = a; }, _scSetStatus: (t) => { ctx.scStatus = t; },
+    closeSendConfirm() {}, _discardPrep: () => calls.push('discard'), _formatWalletError: (m) => m, _spendFailMsg: (m) => m, _swStatus: (t) => { ctx.status = t; }, _withTimeout: (p) => p, _histFromWallet: () => true, normTxList: (l) => l, _truncTxid: (x) => x,
+    safeTxRow: (t) => '[row ' + t.type + ' ' + t.asset + ']', swapRow: () => '[swap]', _histRenderFilters() {}, renderPagination: () => '',
+    _scPrepare: async () => ctx.prep, _wCmd: async (c, p) => { calls.push(c); return c === 'getBalances' ? ctx.bal : c === 'getTxHistory' ? { txs: ctx.hist } : c === 'startCombine' ? { id: 'r1', token: p.token } : {}; },
   });
-  vm.runInContext(fnSrc('_isUncertainRelayErr') + fnSrc('_cbErr') + fnSrc('_executeCombine'), ctx);
-  return { ctx, calls, text };
+  const from = html.indexOf('// Combine Coins: joins many small coins'), to = html.indexOf('async function _executeSwap(){');
+  vm.runInContext("var _hMain = 'all', _hSub = null, _hBad = false, _nTxMeta = null;\n" + html.slice(from, to) +
+    ['updBals', '_applyNativeBalances', '_lockedOf', '_buildWalletHistory', '_rebuildHistoryFromWallet', '_histItems', 'getFilteredTxs', 'getTxPage', '_histRow', 'renderAllTxs', 'renderRecentTxs', '_histTk'].map((n) => (/\nfunction _lockedOf\(a\)\{.*\n/.exec(html) && (n === '_lockedOf' || n === '_histTk') ? new RegExp('\\nfunction ' + n + '\\(a\\)\\{.*\\n').exec(html)[0] : fnSrc(n))).join('') +
+    /\nfunction _badCombine\(t\)\{.*\n/.exec(html)[0], ctx);
+  const bal = (t, u) => { const z = { ZPH: '0', ZSD: '0', ZYS: '0' }; ctx.bal = { total: { ...z, ZRS: t }, unlocked: { ...z, ZRS: u } }; };
+  const shown = () => els['b-zrs'].textContent;
+  const list = (main, sub, bad) => { vm.runInContext('_hMain = ' + JSON.stringify(main) + '; _hSub = ' + JSON.stringify(sub || null) + '; _hBad = ' + !!bad, ctx); ctx.renderAllTxs(); return els['all-txs'].innerHTML; };
+  const event = async (o) => { ctx._onCombine({ type: 'combine', id: 'r1', asset: 'ZRS', sent: 0, batches: 1, joined: 0, coins: 9, fees: '0', amount: '0', hashes: [], refusals: 0, message: '', ...o }); await new Promise((r) => setImmediate(r)); };
+  return { ctx, els, calls, bal, shown, list, event };
 }
+const H1 = '1'.repeat(64), H2 = '2'.repeat(64);
+const selfTx = (hash, o) => ({ hash, height: null, fee: '1000000000', timestamp: 1000, confirmed: false, inPool: true, failed: false, out: { asset: 'ZRS', amount: '0', self: true }, in: [], ...o });
 
-test('combine: only the fee leaves the balance, the rest shows as unlocking', async () => {
-  const { ctx, calls } = combineCtx(async (p) => { assert.equal(p.token, 't'); return { txs: [{ hash: 'b'.repeat(64), fee: '500000000000' }] }; });
-  await ctx._executeCombine();
-  assert.deepEqual(calls, ['relayPrepared']);
-  assert.equal(ctx.W.balances.ZPH + ctx.W.lockedBals.ZPH, 10 + 1 - 0.5);
-  assert.equal(ctx.W.lockedBals.ZPH, 10.5);
-  const t = ctx.W.transactions[0];
-  assert.deepEqual([t.type, t.self, t.combined, t.amount, t.fee, t.txid, t.confirmed], ['out', true, true, 0, 0.5, 'b'.repeat(64), false]);
-  assert.equal(ctx._sending, false);
+test('combine: the shown balance keeps the combined coins, before, on their way and in a block', async () => {
+  const p = combinePage();
+  p.bal('14764000000000000', '14764000000000000');
+  await p.ctx._applyNativeBalances(); p.ctx.updBals();
+  assert.equal(p.shown(), '14764.000000');
+  p.bal('14763999000000000', '0'); p.ctx.hist = [selfTx(H1)];          // wallet2 counts coins on their way to itself
+  await p.event({ state: 'batch', sent: 1, joined: 9, fees: '1000000000', amount: '14763999000000000', hashes: [H1] });
+  assert.equal(p.shown(), '14763.999000');
+  assert.match(p.els['u-zrs'].textContent, /^\$29528\.00 · 🔒14763\.9990$/);
+  assert.equal(p.ctx._totZeph, 14763.999 * 2);
+  p.ctx.hist = [selfTx(H1, { height: 9, confirmed: true, inPool: false })];
+  await p.event({ state: 'done', sent: 1, joined: 9, fees: '1000000000', amount: '14763999000000000', hashes: [H1] });
+  assert.equal(p.shown(), '14763.999000');
+  p.bal('14763999000000000', '14763999000000000'); await p.ctx._combineRefresh();
+  assert.deepEqual([p.shown(), p.els['u-zrs'].textContent], ['14763.999000', '$29528.00']);
 });
 
-test('combine: a failed broadcast leaves balance and history alone and frees the wallet for the next send', async () => {
-  const { ctx, text } = combineCtx(async () => { throw new Error('timeout'); });
-  await ctx._executeCombine();
-  assert.equal(ctx.W.balances.ZPH, 10);
-  assert.equal(ctx.W.transactions.length, 0);
-  assert.match(text.status, /may have gone out/);
-  assert.equal(ctx._sending || ctx._cbBusy, false);
+test('combine: History and Home leave combines out; they are one row under Type > Combine, failed ones only on request', async () => {
+  const p = combinePage();
+  p.bal('1', '1');
+  p.ctx.hist = [selfTx(H1), selfTx(H2), { hash: '3'.repeat(64), height: 5, fee: '0', timestamp: 900, confirmed: true, in: [{ asset: 'ZRS', amount: '5' }] }];
+  await p.event({ state: 'done', sent: 2, batches: 2, joined: 9, fees: '2000000000', amount: '14000000000000', hashes: [H1, H2], refusals: 3 });
+  for (const v of [p.list('all'), p.list('type'), p.list('asset', 'ZRS'), p.list('type', 'out')]) assert.doesNotMatch(v, /ombine/);
+  assert.match(p.list('all'), /^\[row in ZRS\]$/);
+  p.ctx.renderRecentTxs(); assert.equal(p.els['recent-txs'].innerHTML, '[row in ZRS]');
+  const c = p.list('type', 'combine');
+  assert.equal(c.match(/Combined </g).length, 1);
+  assert.match(c, /9 coins → 2.*PENDING|PENDING.*9 coins → 2/s);
+  assert.match(c, /0\.002000/); assert.match(c, /14\.000000 ZRS/);
+  assert.match(c, /Show failed \(1\)/); assert.doesNotMatch(c, /Failed combine/);
+  const f = p.list('type', 'combine', true);
+  assert.equal(f.match(/Failed combine/g).length, 1);
+  assert.match(f, /Nothing was spent\. No fee was used\./); assert.match(f, /Hide failed/);
 });
 
-test('combine: a review closed or locked before the PIN broadcasts nothing', async () => {
-  const { ctx, calls } = combineCtx(async () => ({}));
-  ctx._locked = true;
-  await ctx._executeCombine();
-  assert.deepEqual(calls, ['discard']);
-  assert.match(fnSrc('closeSendConfirm'), /_cbPending = null/);
+test('combine: an unsure batch is listed as a combine once the wallet finds it, and the text says to wait', async () => {
+  const p = combinePage();
+  p.bal('1', '1'); p.ctx.hist = [];
+  await p.event({ state: 'unsure', unsure: H1, message: 'no connection' });
+  assert.match(p.ctx.status, /may still be on its way\. Your coins are safe/);
+  assert.doesNotMatch(p.list('type', 'combine'), /Combined/);
+  p.ctx.hist = [selfTx(H1, { height: 9, confirmed: true })]; await p.ctx._combineRefresh();
+  assert.match(p.list('type', 'combine'), /Combined/); assert.doesNotMatch(p.list('all'), /row out/);
+});
+
+test('combine: the button asks once with the whole job, shows progress and turns into Stop', async () => {
+  const p = combinePage();
+  p.bal('1', '1'); p.ctx.hist = []; p.ctx.W.balances.ZRS = 5;
+  p.ctx.prep = { token: 't', fee: 1200000000n, amount: 5n, inputs: 120, coins: 5000, batches: 42 };
+  await p.ctx.swCombine();
+  assert.equal(p.els['sc-amt'].textContent, '5,000 coins → about 42');
+  assert.deepEqual([...p.ctx.fee], ['≈ 0.050000 ZRS', 'about 42', 'Batches']);
+  assert.match(p.ctx.scStatus, /You confirm once\..*The fee may be slightly higher if smaller batches are needed\.$/);
+  await p.ctx._executeCombine();
+  assert.ok(p.calls.includes('startCombine'));
+  await p.event({ state: 'batch', sent: 1, batches: 42, joined: 120, coins: 5000, hashes: [H1] });
+  assert.match(p.ctx.status, /batch 2 of about 42 · 120 coins done/);
+  assert.equal(p.els['sw-combine>'].textContent, 'Stop');
+  await p.ctx.swCombine();
+  assert.equal(p.calls.filter((c) => c === 'stopCombine').length, 1);
+  assert.match(p.ctx.status, /Finishing this batch/);
+  await p.event({ state: 'stopped', sent: 2, batches: 42, joined: 240, hashes: [H1, H2] });
+  assert.match(p.ctx.status, /240 ZRS coins combined\. Press Combine Coins to do the rest/);
+  assert.equal(p.els['sw-combine>'].textContent, 'Combine Coins');
+});
+
+test('combine: a review closed or locked before the PIN starts nothing', async () => {
+  const p = combinePage();
+  p.ctx.W.balances.ZRS = 5; p.ctx.prep = { token: 't', fee: 1n, amount: 5n, inputs: 9, coins: 9, batches: 1 };
+  await p.ctx.swCombine();
+  p.ctx._locked = true;
+  await p.ctx._executeCombine();
+  assert.ok(!p.calls.includes('startCombine') && p.calls.includes('discard'));
+  assert.match(fnSrc('closeSendConfirm'), /_cmbPending = null/);
+});
+
+test('one version everywhere, and deleting the wallet also forgets its combines', () => {
+  const root = path.join(__dirname, '..');
+  const v = 'v' + require('../package.json').version, read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  assert.equal(require('../package-lock.json').version, v.slice(1));
+  for (const f of ['www/index.html', 'www/desktop/desktop.js', 'package.json']) {
+    const found = [...read(f).matchAll(/(?:Aeolus[- ]Wallet[^\n]{0,20}|What's new in |VER = '|"s">)(v1\.\d+(?:\.\d+)?)/g)].map((m) => m[1]);
+    assert.ok(found.length && found.every((x) => x === v), f + ': ' + found);
+  }
+  assert.match(html, /'zw_combines'\n/);
+});
+
+test('a failed small send never takes a combine for itself', async () => {
+  const ctx = vm.createContext({ BigInt, Number, Math, String, Date, W: { transactions: [] }, _nTxMeta: null, _withTimeout: (p) => p, fromAtoms: (x) => Number(x) / 1e12,
+    _nativeTxMeta: async () => ({ list: [{ hash: H1, timestamp: 1000, confirmed: false, out: { asset: 'ZPH', amount: '0', self: true }, in: [] }] }) });
+  vm.runInContext(fnSrc('_isUncertainRelayErr') + fnSrc('_verifyPostRelayError'), ctx);
+  const r = await ctx._verifyPostRelayError(new Error('daemon said no'), { timestamp: 1000 }, 'ZPH', 0.0005, { amount: 500000000n });
+  assert.equal(r.status, 'failed');
 });

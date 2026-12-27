@@ -3,7 +3,7 @@
 const path = require('path');
 const { execFile } = require('child_process');
 const {
-  app, BrowserWindow, ipcMain, protocol, net, session, safeStorage, clipboard, Notification, shell, Menu, nativeImage, Tray, powerMonitor,
+  app, BrowserWindow, ipcMain, protocol, net, session, safeStorage, clipboard, Notification, shell, Menu, nativeImage, Tray, powerMonitor, powerSaveBlocker,
 } = require('electron');
 
 const platformLayer = require('../platform');
@@ -75,6 +75,10 @@ function setUp() {
     page: secure,
     stores: [settings, authStore, pins, vault, secure],
     onWipe: () => wipeAll(),
+    onCombine: (e) => {
+      ctx.alerts.markOwn(e.unsure ? e.hashes.concat(e.unsure) : e.hashes);   // no "Payment received" for these
+      keepAwake(e.state === 'start' || e.state === 'batch');
+    },
     dataDir: platform.paths.data,
     emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('zw-event', e); },
     log,
@@ -196,6 +200,15 @@ function fromOurPage(e) {
   return win && e.sender === win.webContents && f && f === win.webContents.mainFrame && /^app:\/\/aeolus\//.test(f.url);
 }
 
+// A combine can take an hour, so the Mac doesn't go to sleep by itself meanwhile. The screen still does,
+// and closing the lid still puts the Mac to sleep: the run then waits (combine.js sleep).
+let awakeId = null;
+function keepAwake(on) {
+  if (on === (awakeId !== null)) return;
+  if (on) awakeId = powerSaveBlocker.start('prevent-app-suspension');
+  else { powerSaveBlocker.stop(awakeId); awakeId = null; }
+}
+
 function flushPage() { if (win && !win.isDestroyed()) win.webContents.session.flushStorageData(); }
 
 const ZW_METHODS = {
@@ -225,8 +238,9 @@ const ZW_METHODS = {
   },
   authorizeSend: (w, a) => w.authorizeSend(a),
   prepareTxs: (w, a) => w.prepareTxs(a),
-  getCoins: (w) => w.getCoins(),
   prepareCombine: (w, a) => w.prepareCombine(a),
+  startCombine: (w, a) => w.startCombine(a),
+  stopCombine: (w) => w.stopCombine(),
   relayPrepared: async (w, a) => {
     const r = await w.relayPrepared(a);
     ctx.alerts.markOwn(((r && r.txs) || []).map((t) => t && t.hash));
@@ -554,10 +568,15 @@ app.whenReady().then(async () => {
   createWindow();
   started = true;
   createTray();
-  powerMonitor.on('suspend', () => ctx.autoLock.request('suspend'));
+  let wake = null;
+  powerMonitor.on('suspend', () => { clearTimeout(wake); ctx.wallet.combine.sleep(true); ctx.autoLock.request('suspend'); });
   powerMonitor.on('lock-screen', () => ctx.autoLock.request('screen locked'));
   powerMonitor.on('user-did-resign-active', () => ctx.autoLock.request('user switched'));
-  powerMonitor.on('resume', () => ctx.bg.kick(5_000));
+  powerMonitor.on('resume', () => {
+    ctx.bg.kick(5_000);
+    clearTimeout(wake);
+    wake = setTimeout(() => ctx.wallet.combine.sleep(false), 5_000);   // the network needs a moment
+  });
 });
 
 app.on('second-instance', showWindow);

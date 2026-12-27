@@ -19,8 +19,8 @@ namespace {
 
 const char* const V2_ASSETS[] = {"ZPH", "ZSD", "ZRS", "ZYS"};
 
-// Coins merged per approval: one full transaction, so building and sending it stays quick over Tor.
-const size_t MAX_COMBINE = 120;
+// What wallet2 fits into one transaction (TX_WEIGHT_TARGET); more would be split into several.
+const int MAX_COMBINE = 144;
 
 using Writer = rapidjson::Writer<rapidjson::StringBuffer>;
 
@@ -65,17 +65,18 @@ std::string plain_decimal(double d) {
   return neg ? "-" + out : out;
 }
 
+uint64_t parse_atoms(const char* s) {
+  if (!*s) throw std::runtime_error("Bad amount");
+  for (const char* p = s; *p; p++) if (*p < '0' || *p > '9') throw std::runtime_error("Bad amount");
+  errno = 0;
+  unsigned long long x = std::strtoull(s, nullptr, 10);
+  if (errno == ERANGE || x > std::numeric_limits<uint64_t>::max()) throw std::runtime_error("Amount too large");
+  return static_cast<uint64_t>(x);
+}
+
 uint64_t parse_amount(const rapidjson::Value& v) {
   if (v.IsUint64()) return v.GetUint64();
-  if (v.IsString()) {
-    const char* s = v.GetString();
-    if (!*s) throw std::runtime_error("Bad amount");
-    for (const char* p = s; *p; p++) if (*p < '0' || *p > '9') throw std::runtime_error("Bad amount");
-    errno = 0;
-    unsigned long long x = std::strtoull(s, nullptr, 10);
-    if (errno == ERANGE || x > std::numeric_limits<uint64_t>::max()) throw std::runtime_error("Amount too large");
-    return static_cast<uint64_t>(x);
-  }
+  if (v.IsString()) return parse_atoms(v.GetString());
   throw std::runtime_error("Bad amount");
 }
 
@@ -392,30 +393,39 @@ char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, 
   });
 }
 
-char* zios_wallet_coins(zios_wallet* w, char** err) {
+char* zios_wallet_coins(zios_wallet* w, const char* asset, char** err) {
   return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
     monero_wallet_full* x = need(w);
+    const std::string src = asset ? asset : "";
+    if (!is_v2(src)) throw std::runtime_error("Bad asset");
     rapidjson::StringBuffer sb;
     Writer o(sb);
     o.StartObject();
-    for (const char* a : V2_ASSETS) { key(o, a); o.Uint64(x->count_unlocked_coins(a)); }
+    key(o, "amounts");
+    o.StartArray();
+    for (uint64_t a : x->get_combinable_coins(src)) str(o, std::to_string(a));
+    o.EndArray();
     o.EndObject();
     return finish(sb);
   });
 }
 
-char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err) {
+char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, int max_coins, const char* below, char** err) {
   return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
     monero_wallet_full* x = need(w);
     w->prepared.clear();
     if (x->is_view_only()) throw std::runtime_error("Wallet is view-only \xE2\x80\x94 unlock with your PIN and try again");
     const std::string src = asset ? asset : "";
     if (!is_v2(src)) throw std::runtime_error("Bad asset");
+    if (max_coins < 2 || max_coins > MAX_COMBINE) throw std::runtime_error("Bad coin count");
+    const uint64_t limit = below && *below ? parse_atoms(below) : 0;
     const std::string own = x->get_primary_address();
 
     size_t left = 0;
-    std::vector<std::shared_ptr<monero_tx_wallet>> txs = x->combine_coins(src, MAX_COMBINE, left);
+    std::vector<std::shared_ptr<monero_tx_wallet>> txs = x->combine_coins(src, static_cast<size_t>(max_coins), limit, left);
     if (txs.empty()) throw std::runtime_error("Nothing to combine");
+    // Several could be half sent when the node refuses one of them.
+    if (txs.size() != 1) throw std::runtime_error("The wallet built more than one transaction");
 
     uint64_t fee = 0, amount = 0, inputs = 0;
     for (const auto& tx : txs) {
@@ -431,7 +441,8 @@ char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err)
       if (tx->m_fee) fee += *tx->m_fee;
       inputs += tx->m_inputs.size();
     }
-    if (inputs <= txs.size()) throw std::runtime_error("Nothing to combine");
+    if (inputs < 2) throw std::runtime_error("Nothing to combine");
+    if (inputs > static_cast<uint64_t>(max_coins)) throw std::runtime_error("Built transaction spends too many coins");
     w->prepared = txs;
 
     rapidjson::StringBuffer sb;
@@ -442,6 +453,7 @@ char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err)
     key(o, "count"); o.Uint(static_cast<unsigned>(txs.size()));
     key(o, "inputs"); o.Uint64(inputs);
     key(o, "left"); o.Uint64(left);
+    kv(o, "hash", txs[0]->m_hash ? *txs[0]->m_hash : "");
     o.EndObject();
     return finish(sb);
   });

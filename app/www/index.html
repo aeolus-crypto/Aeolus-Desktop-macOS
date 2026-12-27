@@ -72,6 +72,9 @@ input[type=number]{-moz-appearance:textfield}
 .sw-foot{display:flex;align-items:center;gap:12px;flex-shrink:0;margin-top:auto}
 #sw-status{flex:1;min-width:0;font-size:11.5px;line-height:1.35;color:var(--muted)}
 .sw-prev{flex-shrink:0;height:var(--swh);padding:0 30px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-family:var(--font);font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 20px var(--accent-glow)}
+.sw-combine{flex-shrink:0;display:flex;align-items:center;gap:6px;height:38px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;background:rgba(124,92,252,0.16);color:var(--light);font-family:var(--font);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.sw-combine:active{transform:scale(0.97);background:rgba(124,92,252,0.3)}
+.sw-combine:disabled{opacity:0.6}
 .sw-prev:active{transform:scale(0.97);opacity:0.9}
 .sw-prev:disabled{opacity:0.6}
 @media (max-height:780px){#page-swap{--swh:35px;--swg:4px}#page-swap .ph{padding-top:30px}.sw-lbl{font-size:11.5px;margin-bottom:2px}.sw-row{font-size:11.5px;padding:0}.sw-box{padding:4px 12px}#page-swap input,.sw-txt{font-size:14px}}
@@ -440,7 +443,9 @@ textarea{resize:none;line-height:1.65}
 </div>
 
 <div class="page hidden" id="page-swap">
-  <div class="ph"><div><h2>Swap</h2><div style="font-size:12.5px;color:var(--muted);margin-top:3px">Swap between Zephyr assets</div></div></div>
+  <div class="ph"><div><h2>Swap</h2><div style="font-size:12.5px;color:var(--muted);margin-top:3px">Swap between Zephyr assets</div></div>
+    <button class="sw-combine" id="sw-combine" onclick="swCombine()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v4a5 5 0 0 0 5 5h9"/><path d="M5 21v-4a5 5 0 0 1 5-5"/><polyline points="15 8 19 12 15 16"/></svg><span>Combine Coins</span></button>
+  </div>
   <div class="sw-body">
     <div class="sw-hr"></div>
 
@@ -542,11 +547,6 @@ textarea{resize:none;line-height:1.65}
     <div class="si2" onclick="cpOpen()">
       <div class="sii" style="background:rgba(255,97,109,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--coral)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><circle cx="12" cy="16.5" r="1.5"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
       <div style="flex:1"><div id="cp-name" style="font-size:15px;font-weight:600">Change PIN</div><div style="font-size:12px;color:var(--muted);margin-top:2px" id="cp-sub">6 or 8 digits</div></div>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-    </div>
-    <div class="si2" onclick="openCombine()">
-      <div class="sii" style="background:rgba(99,72,255,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg></div>
-      <div style="flex:1"><div style="font-size:15px;font-weight:600">Combine Coins</div><div style="font-size:12px;color:var(--muted);margin-top:2px">Merge many small payments into one</div></div>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
     <div class="si2" onclick="showRescanOptions()">
@@ -746,26 +746,6 @@ textarea{resize:none;line-height:1.65}
     </div>
   </div>
 </div>
-<div class="so" id="sh-comb">
-  <div class="sh" style="position:relative">
-    <button class="shx" onclick="closeSheet('sh-comb')">✕</button>
-    <div class="shdl"></div>
-    <h2 style="margin-bottom:6px">Combine Coins</h2>
-    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:16px">Every payment you receive is stored as a separate coin. Combining sends them back to your own address as one, so later sends are smaller and faster. You pay one network fee, and the combined coins unlock again after about 20 minutes.</div>
-    <div class="label">Select Asset</div>
-    <div id="cb-pills" style="display:flex;gap:8px;margin-bottom:16px">
-      <button class="pill active" data-a="ZPH" onclick="cbSel('ZPH')">ZPH</button>
-      <button class="pill" data-a="ZSD" onclick="cbSel('ZSD')">ZSD</button>
-      <button class="pill" data-a="ZRS" onclick="cbSel('ZRS')">ZRS</button>
-      <button class="pill" data-a="ZYS" onclick="cbSel('ZYS')">ZYS</button>
-    </div>
-    <div id="cb-count" style="font-size:14px;margin-bottom:8px">Counting coins…</div>
-    <div style="font-size:12px;color:var(--yellow);line-height:1.5;margin-bottom:18px">Coins from all your receive addresses are merged, so someone studying the blockchain could link those addresses to each other.</div>
-    <button class="btn btn-c" id="cb-btn" onclick="doCombine()">Combine →</button>
-    <div id="cb-status" style="margin-top:14px;font-size:13px;text-align:center;color:var(--muted);line-height:1.5;min-height:20px"></div>
-  </div>
-</div>
-
 <div class="so" id="sh-send">
   <div class="sh" style="position:relative">
     <button class="shx" onclick="closeSheet('sh-send')">✕</button>
@@ -805,7 +785,7 @@ textarea{resize:none;line-height:1.65}
     <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px">Amount</div>
     <div id="sc-amt" style="font-size:20px;font-weight:800;font-family:var(--mono);margin-bottom:12px">—</div>
     <div id="sc-fee-wrap" style="display:none;margin:-4px 0 12px;background:var(--dim);border:1px solid var(--border);border-radius:10px;padding:9px 11px">
-      <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--muted)">Network fee (exact)</span><span id="sc-fee" style="font-family:var(--mono)">—</span></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><span style="color:var(--muted)" id="sc-fee-label">Network fee (exact)</span><span id="sc-fee" style="font-family:var(--mono)">—</span></div>
       <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:5px"><span style="color:var(--muted)" id="sc-total-label">Total leaving wallet</span><span id="sc-total" style="font-family:var(--mono);font-weight:700">—</span></div>
     </div>
     <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px" id="sc-addr-label">To Address</div>
@@ -970,7 +950,8 @@ const STORAGE_KEYS = {
     'zw_bg_sync',
     'zw_bg_sync2',
     'zw_pay_alerts',
-    'zw_pend_swaps'
+    'zw_pend_swaps',
+    'zw_combines'
   ],
   secure: [
     'zw_mnemonic',
@@ -2528,22 +2509,20 @@ function updBals(){
   const hide = _balHidden(), MASK = '••••••';
   const fmtUsd = (bal, price) => hide ? MASK : fmtFiat(price > 0 ? bal*price : 0);
 
-  const tot = (num(b.ZPH)*num(p.ZPH)) + (num(b.ZSD)*num(p.ZSD)) + (num(b.ZRS)*num(p.ZRS)) + (num(b.ZYS)*num(p.ZYS));
-  _totZeph = tot; _renderTotCard();
-
-  setText('b-zph', hide ? MASK : num(b.ZPH).toFixed(6)); setText('b-zsd', hide ? MASK : num(b.ZSD).toFixed(6));
-  setText('b-zrs', hide ? MASK : num(b.ZRS).toFixed(6)); setText('b-zys', hide ? MASK : num(b.ZYS).toFixed(6));
-
   var pOut = {}, pIn = {};
   try{ _prunePendSwaps().forEach(function(s){ pOut[s.f] = (pOut[s.f] || 0) + num(s.o); pIn[s.t] = (pIn[s.t] || 0) + num(s.i); }); }catch(e){}
   var lkZPH = Math.max(0, num(lk.ZPH) - num(pOut.ZPH)), lkZSD = Math.max(0, num(lk.ZSD) - num(pOut.ZSD)),
       lkZRS = Math.max(0, num(lk.ZRS) - num(pOut.ZRS)), lkZYS = Math.max(0, num(lk.ZYS) - num(pOut.ZYS));
+  // Each row shows everything owned. The part still unlocking, such as coins just combined, is next to the value.
+  const own = {ZPH:num(b.ZPH)+lkZPH, ZSD:num(b.ZSD)+lkZSD, ZRS:num(b.ZRS)+lkZRS, ZYS:num(b.ZYS)+lkZYS};
+  _totZeph = own.ZPH*num(p.ZPH) + own.ZSD*num(p.ZSD) + own.ZRS*num(p.ZRS) + own.ZYS*num(p.ZYS); _renderTotCard();
+  ['ZPH','ZSD','ZRS','ZYS'].forEach(function(k){ setText('b-'+k.toLowerCase(), hide ? MASK : own[k].toFixed(6)); });
   const lkS = (v, inc) => ((!hide && v > 0.000001) ? ' · 🔒'+v.toFixed(4) : '')
     + (num(inc) > 0.000001 ? (hide ? ' · ⏳ incoming' : ' · ⏳ +'+num(inc).toFixed(4)+' incoming') : '');
-  setText('u-zph', fmtUsd(num(b.ZPH),num(p.ZPH)) + lkS(lkZPH, pIn.ZPH));
-  setText('u-zsd', fmtUsd(num(b.ZSD),num(p.ZSD)) + lkS(lkZSD, pIn.ZSD));
-  setText('u-zrs', fmtUsd(num(b.ZRS),num(p.ZRS)) + lkS(lkZRS, pIn.ZRS));
-  setText('u-zys', fmtUsd(num(b.ZYS),num(p.ZYS)) + lkS(lkZYS, pIn.ZYS));
+  setText('u-zph', fmtUsd(own.ZPH,num(p.ZPH)) + lkS(lkZPH, pIn.ZPH));
+  setText('u-zsd', fmtUsd(own.ZSD,num(p.ZSD)) + lkS(lkZSD, pIn.ZSD));
+  setText('u-zrs', fmtUsd(own.ZRS,num(p.ZRS)) + lkS(lkZRS, pIn.ZRS));
+  setText('u-zys', fmtUsd(own.ZYS,num(p.ZYS)) + lkS(lkZYS, pIn.ZYS));
 }
 var _SUBK = 'zw_subaddrs', _subBusy = false;
 function _subStore(){
@@ -2959,6 +2938,8 @@ var _MAX_SYNC_RETRIES = 5;
 function _formatWalletError(rawMsg){
   var msg = String(rawMsg || 'Operation failed');
   var low = msg.toLowerCase();
+  if(low.includes('cannot split conversion') || low.includes('would be too large'))
+    return 'Too many small coins for one transaction. Press Combine Coins on the Swap page, wait about 20 minutes, then try again. Or use a smaller amount.';
   if(low.includes('wallet is closed')) return 'Wallet was closed — reopen or retry sync';
   if(low.includes('reserve ratio not satisfied')) return 'Conversion temporarily unavailable: Zephyr reserve ratio rule is not currently satisfied';
   if(low.includes('at most 4 decimal places')) return 'Conversions support at most 4 decimal places — lower precision and try again';
@@ -3167,6 +3148,7 @@ function _wOnMessage(ev){
     return;
   }
 
+  if(d.type === 'combine'){ _onCombine(d); return; }
   if(d.type === 'balancesChanged'){
     if(_syncAbort) return;
     try{ _wHandleBalancesChanged(d); }catch(e){ console.warn('[CB] balancesChanged handler error:', e && e.message); }
@@ -3218,7 +3200,7 @@ async function refreshSync(reason){
     _refreshBusy = false;
   }
 }
-function _syncStalled(){ return _syncing && !_syncAbort && !_locked && W.wallet && _lastSyncProgressAt > 0 && (Date.now() - _lastSyncProgressAt) > _SYNC_STALL_MS; }
+function _syncStalled(){ return _syncing && !_cmbRun && !_syncAbort && !_locked && W.wallet && _lastSyncProgressAt > 0 && (Date.now() - _lastSyncProgressAt) > _SYNC_STALL_MS; }
 function _startSyncWatchdog(){
   if(_syncWatchdog) return;
   _syncWatchdog = setInterval(function(){
@@ -3583,7 +3565,7 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     var list = (meta && meta.list) || [];
     for(var i = 0; i < list.length; i++){
       var w = list[i];
-      if(!w || !w.out || !w.hash || w.failed) continue;
+      if(!w || !w.out || !w.hash || w.failed || w.out.self) continue;   // self: a combine, not this send
       var wAsset = w.out.asset === 'ZEPH' ? 'ZPH' : w.out.asset;
       if(wAsset !== asset) continue;
       var alreadyTracked = (W.transactions || []).some(function(t){ return t !== optTx && t.txid === w.hash; });
@@ -3605,13 +3587,13 @@ async function _scPrepare(cfgObj, sweep, combine){
   var gen = ++_scPrepGen;
   _scPrep = {state:'busy'};
   _scFeeRows('Calculating…', '—');
-  _scSetStatus('Building the transaction to get the exact fee…', 'var(--muted)');
+  _scSetStatus(combine ? 'Getting the first batch ready… this can take a minute.' : 'Building the transaction to get the exact fee…', 'var(--muted)');
   _syncAbort = true; clearTimeout(_nextSyncTimer);
   try{
     await pauseSync();
     var _node = fixNodeUrl(W.nodeUrl || 'https://node.lateo.dev:443');
     var r = combine
-      ? await _withTimeout(_wCmd('prepareCombine', {asset: combine, nodeUrl: _node}), 300000)
+      ? await _withTimeout(_wCmd('prepareCombine', {asset: combine, nodeUrl: _node}), 600000)
       : await _withTimeout(_wCmd('prepareTxs', {
       txConfigJson: JSON.stringify(cfgObj),
       nodeUrl: _node,
@@ -3625,7 +3607,7 @@ async function _scPrepare(cfgObj, sweep, combine){
       try{ var _mb = BigInt(String(_mintRaw)); if(_mb > 0n) _mintBig = _mb; }catch(_){}
     }
     _scPrep = {state:'ready', token:r.token, fee:BigInt(r.fee || '0'), amount:BigInt(r.amount || '0'),
-               minted:_mintBig, count:r.count || 1, inputs:Number(r.inputs) || 0, left:Number(r.left) || 0, at:Date.now(), ttl:Number(r.ttlMs) || 180000};
+               minted:_mintBig, count:r.count || 1, inputs:Number(r.inputs) || 0, coins:Number(r.coins) || 0, batches:Number(r.batches) || 1, at:Date.now(), ttl:Number(r.ttlMs) || 180000};
     return _scPrep;
   }catch(e){
     if(gen === _scPrepGen) _scPrep = {state:'error'};
@@ -3668,12 +3650,12 @@ function _scTexts(title, sub, addrLabel){ setText('sc-title', title); setText('s
 function closeSendConfirm(keepPending){
   _scAction = null;
   if(!keepPending){
-    _sendPending = null; _swPending = null; _cbPending = null;
+    _sendPending = null; _swPending = null; _cmbPending = null;
     _scPrepGen++;
     if(_scPrep){ _discardPrep(); }
     _scPrep = null;
   }
-  _scFeeRows(null, null);
+  _scFeeRows(null, null, 'Total leaving wallet'); setText('sc-fee-label', 'Network fee (exact)');
   var m=document.getElementById('send-confirm-modal'); if(m) m.style.display='none';
   _scBuf=''; _scBusy=false; updDots('sc-dots','scd','');
   var s=document.getElementById('sc-status'); if(s) s.textContent='';
@@ -3969,121 +3951,6 @@ async function _executeSend(){
   }
 }
 
-// Combine: merges an asset's coins into one at the wallet's own address. The engine picks the coins and the address;
-// the review, PIN and broadcast are the ones a send uses.
-var _cbAsset = 'ZPH', _cbCoins = null, _cbPending = null, _cbBusy = false, _cbGen = 0;
-function _cbStatus(t, color){ var e = document.getElementById('cb-status'); if(e){ e.textContent = t || ''; e.style.color = color || 'var(--muted)'; } }
-function openCombine(){
-  if(_locked) return;
-  _cbStatus('');
-  openSheet('sh-comb');
-  cbSel(_cbAsset);
-  _cbLoad();
-}
-function cbSel(a){
-  _cbAsset = a;
-  document.querySelectorAll('#cb-pills .pill').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-a') === a); });
-  _cbShow();
-}
-function _cbShow(){
-  var n = _cbCoins ? Number(_cbCoins[_cbAsset]) || 0 : -1, lk = _lockedOf(_cbAsset);
-  var txt = n < 0 ? 'Counting coins…'
-    : n === 0 ? 'No ' + _cbAsset + ' coins ready to combine.'
-    : n === 1 ? 'Your ' + _cbAsset + ' is already a single coin. Nothing to combine.'
-    : 'You have ' + n + ' ' + _cbAsset + ' coins ready to combine.';
-  if(n >= 0 && lk > 0.000001) txt += ' More are still unlocking (≈20 min).';
-  setText('cb-count', txt);
-  var b = document.getElementById('cb-btn'); if(b){ b.disabled = _cbBusy || n < 2; b.style.opacity = b.disabled ? '0.5' : ''; }
-}
-async function _cbLoad(){
-  var gen = ++_cbGen;
-  _cbCoins = null; _cbShow();
-  try{
-    if(!_useWorker || W.scanHeight === 0) throw new Error('not synced');
-    var r = await _wCmd('getCoins', {});
-    if(gen !== _cbGen || _locked) return;
-    _cbCoins = r; _cbShow();
-  }catch(e){
-    if(gen !== _cbGen) return;
-    setText('cb-count', 'Could not count your coins. Let the wallet finish syncing, then open this again.');
-  }
-}
-function _cbErr(raw){
-  var m = String(raw || ''), low = m.toLowerCase();
-  if(low.includes('nothing to combine')) return 'Nothing to combine: fewer than two ' + _cbAsset + ' coins are worth more than their own fee.';
-  if(low === 'timeout') return 'The node took too long. Try again, or pick a faster node.';
-  return _formatWalletError(m);
-}
-async function doCombine(){
-  if(_cbBusy || _sending || _swBusy || _locked) return;
-  if(!_useWorker || W.scanHeight === 0){ _cbStatus('❌ Please sync first', 'var(--coral)'); return; }
-  var q = _cbPending = {asset:_cbAsset}, a = q.asset;
-  _cbStatus('');
-  _scTexts('Confirm Combine', 'Merges your ' + a + ' coins and sends them back to your own address. Only the fee leaves your wallet.', 'To');
-  setText('sc-amt', a + ' coins');
-  setText('sc-addr', 'This wallet (primary address)');
-  setText('sc-auth-label', 'Enter ' + _authNoun() + ' to authorize');
-  _scBuf = ''; _scBusy = false;
-  _showDots('scd', _pinLen()); updDots('sc-dots','scd','');
-  _scAction = _executeCombine;
-  document.getElementById('send-confirm-modal').style.display = 'flex';
-  _scAuthShow();
-  try{
-    var pr = await _scPrepare(null, false, a);
-    if(!pr || _cbPending !== q) return;
-    q.prep = pr;
-    setText('sc-amt', pr.inputs + ' ' + a + ' coins → ' + pr.count);
-    _scFeeRows(_atomsFmt(pr.fee) + ' ' + a, _atomsFmt(pr.fee) + ' ' + a, 'Total leaving wallet');
-    _scSetStatus(pr.left > 0 ? pr.left + ' more coins are left for the next round.' : '', 'var(--muted)');
-  }catch(e){
-    if(_cbPending !== q) return;
-    _scFeeRows('—', '—');
-    _scSetStatus('❌ ' + _cbErr(e && e.message), 'var(--coral)');
-  }
-}
-async function _executeCombine(){
-  var q = _cbPending; _cbPending = null;
-  if(!q || _cbBusy || _sending || _swBusy){ if(q && q.prep) _discardPrep(); return; }
-  var prep = q.prep, a = q.asset; _scPrep = null;
-  if(!prep || !prep.token || _locked){ _discardPrep(); return; }
-  _cbBusy = _sending = true; _cbShow();
-  _cbStatus('⏳ Combining…');
-  _syncAbort = true; clearTimeout(_nextSyncTimer);
-  var relayed = false;
-  try{
-    await pauseSync();
-    if(_locked){ _discardPrep(); return; }
-    relayed = true;
-    var r = await _withTimeout(_wCmd('relayPrepared', {token:prep.token, nodeUrl:fixNodeUrl(W.nodeUrl || 'https://node.lateo.dev:443')}), 180000);
-    var txs = (r && r.txs) || [];
-    if(!txs.length) throw new Error('The wallet returned no transaction');
-    if(!W.wallet) return;
-    var now = Math.floor(Date.now()/1000);
-    txs.forEach(function(t){
-      W.transactions.unshift({type:'out', self:true, combined:true, asset:a, amount:0, fee:fromAtoms(String(t.fee || 0)), _feeExact:true, _feeChecked:true,
-                              timestamp:now, txid:t.hash || ('pending' + Date.now()), confirmed:false, sentAt:W.scanHeight || 0});
-    });
-    var moved = fromAtoms(prep.amount.toString()), fee = fromAtoms(prep.fee.toString());
-    W.balances[a] = Math.max(0, (W.balances[a] || 0) - moved - fee);
-    W.lockedBals[a] = _lockedOf(a) + moved;
-    if(_cbCoins) _cbCoins[a] = prep.left;
-    try{ save(); }catch(e){} try{ updBals(); }catch(e){} try{ renderRecentTxs(); }catch(e){} try{ renderAllTxs(); }catch(e){}
-    _cbStatus('✅ Combined ' + prep.inputs + ' ' + a + ' coins. They unlock in about 20 minutes.' + (prep.left > 1 ? ' ' + prep.left + ' more are ready: press Combine again.' : ''), 'var(--green)');
-    toast('✅ Combined ' + prep.inputs + ' ' + a + ' coins');
-    [15000,45000,90000,180000].forEach(function(ms){ setTimeout(function(){ refreshSentTxStatus(); }, ms); });
-  }catch(e){
-    console.error('combine:', e);
-    var m = String((e && e.message) || e);
-    // The coins go to this wallet either way, so an unclear result can't lose or double-pay anything.
-    _cbStatus(relayed && (_isUncertainRelayErr(e) || /failed to commit/i.test(m))
-      ? '⚠️ This may have gone out. Your coins are safe either way. Wait for the next sync before you try again.'
-      : '❌ ' + _cbErr(m), relayed ? 'var(--yellow)' : 'var(--coral)');
-  }finally{
-    _cbBusy = _sending = false; _cbShow();
-    if(!_locked){ _syncAbort = false; resumeBackgroundSync(); }
-  }
-}
-
 var _AB_KEY = 'zw_addrbook', _abTarget = null;
 function abLoad(){ try{ var a = JSON.parse(localStorage.getItem(_AB_KEY)||'[]'); return Array.isArray(a)?a.filter(function(c){return c&&c.n&&c.a;}):[]; }catch(e){ return []; } }
 function abStore(a){ try{ localStorage.setItem(_AB_KEY, JSON.stringify(a)); }catch(e){ toast('Could not save'); } abSub(); }
@@ -4357,8 +4224,7 @@ function _buildWalletHistory(list, prevRows, nowSec){
     function ts(type){ var p = prevByHash[hash + type]; return g.ts || (p && p.timestamp) || nowSec; }
     function sumBy(legs){ var m = {}; legs.forEach(function(x){ if(x.amount > 0n) m[x.asset] = (m[x.asset] || 0n) + x.amount; }); return m; }
     if(g.out && g.out.self){
-      var was = prevByHash[hash + 'out'];
-      rows.push({type:'out', self:true, combined:!!(was && was.combined), asset:g.out.asset, amount:0, fee:fromAtoms(g.fee.toString()), _feeExact:true,
+      rows.push({type:'out', self:true, asset:g.out.asset, amount:0, fee:fromAtoms(g.fee.toString()), _feeExact:true,
                  txid:hash, height:g.height, timestamp:ts('out'), confirmed:conf, failed:g.failed});
     } else if(g.out && g.out.amount > 0n){
       var oa = g.out.asset;
@@ -4639,7 +4505,7 @@ function renderRecentTxs(){
   expireStalePending();
   const el=document.getElementById('recent-txs');if(!el)return;
   if(!Array.isArray(W.transactions)) W.transactions=[];
-  const txs=W.transactions.slice(0,1);
+  const cmb=_combineIndex(), txs=W.transactions.filter(function(t){ return !(t && cmb[t.txid]); }).slice(0,1);
   const emptyMsg = W.scanHeight > 0 ? '<div style="font-size:13px;color:var(--muted);text-align:center;padding:24px 0">No transactions found</div>' : '<div style="font-size:13px;color:var(--muted);text-align:center;padding:24px 0">Sync wallet to see transactions</div>';
   el.innerHTML=txs.length?txs.map(function(tx){return safeTxRow(tx,false);}).join(''):emptyMsg;
   setTimeout(_fitHome, 0);
@@ -4680,15 +4546,19 @@ function changeTxPage(dir) {
   if(scroll) scroll.scrollTop = 0;
 }
 
-var _hMain = 'all', _hSub = null;
+var _hMain = 'all', _hSub = null, _hBad = false;
+function _badCombine(t){ return t.kind === 'combine' && t.status === 'failed'; }   // nothing happened: only listed after "Show failed"
+function histBad(){ _hBad = !_hBad; renderAllTxs(); }
 function _histTk(a){ return a === 'ZPH' ? 'ZPH' : a; }
 function _histItems(){
   if(!Array.isArray(W.transactions)) W.transactions = [];
   var txs = W.transactions.filter(function(t){ return t && typeof t === 'object'; });
   var convOut = {};
   txs.forEach(function(t){ if(t.type === 'out' && t.swapTo && t.txid) convOut[t.txid] = t; });
-  var items = [];
+  var items = [], cmb = _combineIndex(), cmbRows = {};
   txs.forEach(function(t){
+    var g = t.type === 'out' && t.txid && cmb[t.txid];
+    if(g){ (cmbRows[g.id] = cmbRows[g.id] || []).push(t); return; }
     if(t.type === 'out' && t.swapTo){
       var got = 0;
       txs.forEach(function(x){ if(x.type === 'in' && x.txid === t.txid && x.asset === t.swapTo) got += (Number(x.amount) || 0); });
@@ -4701,12 +4571,14 @@ function _histItems(){
     if(t.type === 'in' && t.txid && convOut[t.txid] && convOut[t.txid].swapTo === t.asset) return;
     items.push(t);
   });
+  _combineList().forEach(function(g){ if(g.x || cmbRows[g.id]) items.push(_combineItem(g, cmbRows[g.id] || [])); });
   return items;
 }
 function getFilteredTxs() {
-  var items = _histItems();
+  var items = _histItems(), cmb = _hMain === 'type' && _hSub === 'combine';
+  items = items.filter(function(t){ return cmb ? t.kind === 'combine' && (_hBad || !_badCombine(t)) : t.kind !== 'combine'; });   // combines have their own list
   if(_hMain === 'swap') items = items.filter(function(t){ return t.kind === 'swap'; });
-  else if(_hMain === 'type') items = items.filter(function(t){ return t.kind !== 'swap' && (!_hSub || t.type === _hSub); });
+  else if(_hMain === 'type' && !cmb) items = items.filter(function(t){ return t.kind !== 'swap' && (!_hSub || t.type === _hSub); });
   else if(_hMain === 'asset' && _hSub) items = items.filter(function(t){
     return t.kind === 'swap' ? (t.from === _hSub || t.to === _hSub) : t.asset === _hSub;
   });
@@ -4715,6 +4587,7 @@ function getFilteredTxs() {
   var hide=_balHidden();
   if(q){
     items=items.filter(function(t){
+      if(t.kind === 'combine' && 'combined coins'.includes(q)) return true;
       if(t.kind === 'swap'){
         var names = (_histTk(t.from)+' '+_histTk(t.to)+' '+t.from+' '+t.to+' swap').toLowerCase();
         return (t.txid||'').toLowerCase().includes(q) || names.includes(q) || (!hide && (String(t.fromAmt).includes(q) || String(t.toAmt).includes(q)));
@@ -4732,11 +4605,11 @@ function histMain(m){
   else { _hMain = m; _hSub = null; }
   _histRenderFilters(); _txPage = 0; renderAllTxs();
 }
-function histSub(v){ _hSub = (_hSub === v) ? null : v; _histRenderFilters(); _txPage = 0; renderAllTxs(); }
+function histSub(v){ _hBad = false; _hSub = (_hSub === v) ? null : v; _histRenderFilters(); _txPage = 0; renderAllTxs(); }
 function _histRenderFilters(){
   ['all','type','asset','swap'].forEach(function(m){ var b = document.getElementById('hf-'+m); if(b) b.classList.toggle('on', _hMain === m); });
   var box = document.getElementById('hf-sub'); if(!box) return;
-  var opts = _hMain === 'type' ? [['out','Sent',1],['in','Received',1]]
+  var opts = _hMain === 'type' ? [['out','Sent',1],['in','Received',1],['combine','Combine',1]]
            : _hMain === 'asset' ? [['ZPH','ZPH',3],['ZSD','ZSD',3],['ZRS','ZRS',3],['ZYS','ZYS',3]] : [];
   box.innerHTML = opts.map(function(o){
     return '<button class="hf-pill'+(o[2]===3?' fill':(o[2]?' wide':''))+(_hSub===o[0]?' on':'')+'" onclick="histSub(\''+o[0]+'\')">'+o[1]+'</button>';
@@ -4784,6 +4657,9 @@ function _histRow(it){
   if(it && it.kind === 'swap'){
     try{ return swapRow(it); }catch(e){ console.warn('[SWAPROW] render failed:', e && e.message); return ''; }
   }
+  if(it && it.kind === 'combine'){
+    try{ return combineRow(it, true); }catch(e){ console.warn('[COMBINEROW] render failed:', e && e.message); return ''; }
+  }
   return safeTxRow(it, true);
 }
 
@@ -4800,6 +4676,8 @@ function renderAllTxs(){
   el.innerHTML = pageTxs.length
     ? pageTxs.map(_histRow).join('') + renderPagination(txs.length, _txPage)
     : '<div style="font-size:13px;color:var(--muted);text-align:center;padding:40px 0">No transactions</div>';
+  var bad = _hMain === 'type' && _hSub === 'combine' && _txPage === totalPages - 1 ? _histItems().filter(_badCombine).length : 0;
+  if(bad) el.innerHTML += '<div onclick="histBad()" style="font-size:11px;color:var(--muted);text-align:center;padding:22px 0;cursor:pointer">' + (_hBad ? 'Hide failed' : 'Show failed (' + bad + ')') + '</div>';
   el.querySelectorAll('.tr[data-txid]').forEach(function(r){
     var tid = r.getAttribute('data-txid');
     if(tid && _expandedTxids[tid]){ var d = r.querySelector('.tx-detail'); if(d) d.style.display='block'; }
@@ -4886,7 +4764,7 @@ function txRow(tx, expandable){
     '<div style="display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 0">'+
       '<div class="ti" style="background:'+bg+'">'+icon+'</div>'+
       '<div style="flex:1;min-width:0">'+
-        '<div style="font-size:14px;font-weight:700;display:flex;align-items:center">'+(isIn?'Received':own?(tx.combined?'Combined':'Sent to yourself'):'Sent')+' <span style="color:'+color+';margin-left:5px">'+sym+'</span>'+statusBadge+'</div>'+
+        '<div style="font-size:14px;font-weight:700;display:flex;align-items:center">'+(isIn?'Received':own?'Sent to yourself':'Sent')+' <span style="color:'+color+';margin-left:5px">'+sym+'</span>'+statusBadge+'</div>'+
         '<div style="font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+dtStr+'</div>'+
       '</div>'+
       '<div style="text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums">'+
@@ -5123,6 +5001,7 @@ async function doRescan(fromZero){
   var label = h > 0 ? 'block ' + h.toLocaleString() : 'block 0';
   console.log('[RESCAN] requested from block ' + h + ' (typed "' + (inp ? inp.value : '') + '", fromZero=' + !!fromZero
     + ', wallet start ' + ((W.wallet && W.wallet.restoreHeight) || 0) + ', histFromWallet=' + _histFromWallet() + ', walletOpen=' + !!_walletOpen + ')');
+  if(_cmbRun){ toast('Your coins are being combined. Press Stop on the Swap page first, then rescan.', 5000); return; }
   // Keeps the stored wallet and needs no seed.
   var _P = (typeof _zwPlugin === 'function') ? _zwPlugin() : null;
   if(_histFromWallet() && _walletOpen && _P && typeof _P.rescanWallet === 'function'){
@@ -5299,7 +5178,8 @@ async function doWipe(opts){
   _fixTsRan = false;
   _pepperCache = null; _kdfCache = {};
   curWallet = null; _preGen = null;
-  _sendPending = null; _swPending = null; _cbPending = null; _scAction = null;
+  _sendPending = null; _swPending = null; _scAction = null;
+  _cmbPending = null; _cmbRun = null; _combineShow(); _swStatus('');
   _scPrep = null; _scPrepGen++; _sendMax = null;
   _nTxMeta = null; _nTxMetaAt = 0; _expandedTxids = {};
   _cpBuf = ''; _cpOld = ''; _cpFirst = ''; _cpPhase = 0; _cpBusy = false;
@@ -5569,13 +5449,13 @@ function _swCheckReserveUpfront(){
   if(_swBusy) return;
   _swapReserveCheck(from, to).then(function(rsv){
     if(gen !== _swRsvGen || _swBusy || swFrom !== from || swTo !== to) return;
-    if(rsv && rsv.block){
+    if(rsv && rsv.block && !_cmbRun){
       _swStatus('⚠️ ' + rsv.msg + ' The network will reject this conversion right now.', 'var(--coral)');
     }
   }).catch(function(){});
 }
 function swOpen(){
-  swCloseMenus(); swRefresh(); _swRecalc('from'); if(!_swBusy) _swStatus('');
+  swCloseMenus(); swRefresh(); _swRecalc('from'); if(!_swBusy) _swStatus(''); _combineShow();
   _swCheckReserveUpfront();
   clearInterval(_swRateTimer); _swRateTimer = setInterval(_swLiveTick, 60000); _swLiveTick();
 }
@@ -5608,7 +5488,7 @@ function swPick(side, a){
   } else if(isValidSwapPair(swFrom, a)){
     swTo = a;
   }
-  swCloseMenus(); swRefresh(); _swRecalc('from'); _swStatus('');
+  swCloseMenus(); swRefresh(); _swRecalc('from'); _swStatus(''); _combineShow();
   _swCheckReserveUpfront();
 }
 function _swRecalc(edited){
@@ -5725,6 +5605,157 @@ async function swPreview(){
     _scFeeRows('—', '—');
     _scSetStatus('❌ '+_spendFailMsg(e && e.message, q.from, {swap:true, src:q.src}), 'var(--coral)');
   }
+}
+// Combine Coins: joins many small coins of one asset into a few big ones at this wallet's own address. A swap has to fit
+// in ONE transaction, which holds about 144 coins, and wallets paid in many small amounts (mining pools) hit that limit.
+// It is confirmed once. The main process (combine.js) then sends batch after batch, also while the app is locked, and
+// reports with 'combine' events.
+var _cmbPending = null, _cmbRun = null, _COMBINE_KEY = 'zw_combines';
+// Each combine is remembered, so History shows it as one row: {id, h:[tx ids], n:coins, m:amount}. The refused tries of
+// a run never become transactions, so they are kept as {id, x:1, a:asset, t:time}.
+function _combineList(){ try{ var a = JSON.parse(localStorage.getItem(_COMBINE_KEY) || '[]'); return Array.isArray(a) ? a.filter(function(g){ return g && (g.x || Array.isArray(g.h)); }) : []; }catch(e){ return []; } }
+function _combineSet(g){ try{ localStorage.setItem(_COMBINE_KEY, JSON.stringify(_combineList().filter(function(o){ return o.id !== g.id; }).concat([g]).slice(-100))); }catch(e){} }
+function _combineIndex(){ var m = {}; _combineList().forEach(function(g){ (g.h || []).forEach(function(h){ m[h] = g; }); }); return m; }
+// One history item for all transactions of a combine that the wallet lists.
+function _combineItem(g, rows){
+  if(g.x) return {kind:'combine', type:'out', asset:_v2Name(g.a), coins:0, ids:[], key:String(g.id).replace(/[^a-zA-Z0-9]/g, ''), amount:0, fee:0, txid:'', height:0, timestamp:Number(g.t) || 0, status:'failed'};
+  var failed = rows.filter(function(t){ return t.failed; }).length;
+  var ok = failed && failed < rows.length ? rows.filter(function(t){ return !t.failed; }) : rows;   // failed ones moved nothing
+  return {kind:'combine', type:'out', asset:rows[0].asset, coins:Number(g.n) || 0, ids:rows.map(function(t){ return String(t.txid); }),
+          amount:Number(g.m) || 0, fee:ok.reduce(function(a,t){ return a + (Number(t.fee) || 0); }, 0),
+          txid:rows.map(function(t){ return t.txid; }).join(' '), height:Math.max.apply(null, rows.map(function(t){ return Number(t.height) || 0; })),
+          timestamp:Math.max.apply(null, rows.map(function(t){ return Number(t.timestamp) || 0; })),
+          status: rows.some(function(t){ return !t.failed && t.confirmed === false; }) ? 'pending' : (failed === rows.length ? 'failed' : (failed ? 'partial' : 'done'))};
+}
+function combineRow(it, expandable){
+  var sym = htmlEsc(it.asset), color = ASSET_COLOR[it.asset] || 'var(--accent)', bg = ASSET_BG[it.asset] || 'rgba(99,72,255,0.18)', hide = _balHidden();
+  var bad = it.status === 'failed';
+  var tag = {pending:['PENDING','rgba(251,191,36,0.2)','var(--yellow)'], partial:['PART FAILED','rgba(255,75,75,0.2)','var(--coral)']}[it.status];
+  var badge = tag ? '<span style="font-size:9px;background:' + tag[1] + ';color:' + tag[2] + ';border-radius:4px;padding:1px 5px;margin-left:6px;font-weight:700">' + tag[0] + '</span>' : '';
+  var what = bad ? '' : it.coins > 0 ? it.coins.toLocaleString() + ' coins → ' + it.ids.length : 'Coins joined';
+  var main = '<div style="display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 0">' +
+    '<div class="ti" style="background:' + bg + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.4"><path d="M5 3v4a5 5 0 0 0 5 5h9"/><path d="M5 21v-4a5 5 0 0 1 5-5"/><polyline points="15 8 19 12 15 16"/></svg></div>' +
+    '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;display:flex;align-items:center">' + (bad ? 'Failed combine' : 'Combined') + ' <span style="color:' + color + ';margin-left:5px">' + sym + '</span>' + badge + '</div>' +
+    (what ? '<div style="font-size:12px;margin-top:3px">' + what + '</div>' : '') +
+    '<div style="font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + _fmtDateTime(it.timestamp) + '</div></div>' +
+    (bad ? '' : '<div style="text-align:right;flex-shrink:0"><div style="font-size:11px;color:var(--muted)">Fee</div>' +
+    '<div style="font-size:13px;font-weight:700;font-family:var(--mono);margin-top:2px">' + (hide ? '••••' : it.fee.toFixed(6)) + '</div></div>') + '</div>';
+  if(!expandable) return '<div class="tr" style="flex-direction:column;align-items:stretch;gap:0;padding:0">' + main + '</div>';
+  function lbl(t){ return '<div style="font-size:10px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:0.5px">' + t + '</div>'; }
+  var ids = it.ids.map(function(h){ return String(h).replace(/[^a-zA-Z0-9]/g, ''); });
+  if(bad) return '<div class="tr" data-txid="' + (ids[0] || it.key) + '" onclick="expandTx(this)" style="flex-direction:column;align-items:stretch;gap:0;padding:0;cursor:pointer">' + main +
+    '<div class="tx-detail" style="display:none;background:var(--dim);border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:13px">Nothing was spent. No fee was used.</div></div>';
+  var box = '<div class="tx-detail" style="display:none;background:var(--dim);border-radius:12px;padding:12px 14px 14px;margin:0 0 14px">' +
+    lbl('Stayed in your wallet') + '<div style="font-size:12px;font-family:var(--mono);margin-bottom:10px">' + (hide ? '••••••' : it.amount.toFixed(6)) + ' ' + sym + '</div>' +
+    lbl(ids.length > 1 ? ids.length + ' TX IDs' : 'TX ID') + '<div style="font-size:11px;font-family:var(--mono);word-break:break-all;margin-bottom:10px;line-height:1.5">' + ids.join('<br>') + '</div>' +
+    lbl('Block') + '<div style="font-size:11px;font-family:var(--mono);margin-bottom:10px">' + (it.height ? it.height.toLocaleString() : 'Pending') + '</div>' +
+    '<div style="display:flex;justify-content:flex-end"><button data-ids="' + ids.join(' ') + '" onclick="copyCombineIds(event)" style="background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:11px;font-weight:700;padding:6px 14px;cursor:pointer;font-family:var(--font)">' + (ids.length > 1 ? 'Copy TX IDs' : 'Copy TX ID') + '</button></div></div>';
+  return '<div class="tr" data-txid="' + ids[0] + '" onclick="expandTx(this)" style="flex-direction:column;align-items:stretch;gap:0;padding:0;cursor:pointer">' + main + box + '</div>';
+}
+function copyCombineIds(e){
+  e.stopPropagation();
+  _copyText(e.target.getAttribute('data-ids').split(' ').join('\n'));
+  toast('Copied!');
+}
+async function swCombine(){
+  if(_cmbRun){ _combineStop(); return; }
+  if(_swBusy || _sending || _locked) return;
+  swCloseMenus();
+  var asset = swFrom, tk = SW_ASSETS[asset].tk;
+  if(!W.wallet || !W.wallet.address){ _swStatus('❌ Wallet not ready', 'var(--coral)'); return; }
+  if(!_useWorker || !W.scanHeight){ _swStatus('❌ Please sync first', 'var(--coral)'); return; }
+  if(!((W.balances && W.balances[asset]) > 0)){
+    _swStatus(_lockedOf(asset) > 0.000001 ? '❌ Your ' + tk + ' is still unlocking (≈20 min). Try again after that.' : '❌ No ' + tk + ' to combine', 'var(--coral)');
+    return;
+  }
+  var q = _cmbPending = { asset:asset };
+  _scTexts('Combine ' + tk + ' Coins', 'Joins your small ' + tk + ' coins into fewer, bigger ones so swaps and sends fit. They go to your own address and lock for about 20 minutes. On the blockchain, this links these coins to one owner.', 'Stays in');
+  setText('sc-amt', 'Small ' + tk + ' coins');
+  setText('sc-addr', 'This wallet (primary address)');
+  setText('sc-auth-label', 'Enter ' + _authNoun() + ' to authorize');
+  _scBuf = ''; _scBusy = false;
+  _showDots('scd', _pinLen()); updDots('sc-dots','scd','');
+  _scAction = _executeCombine;
+  document.getElementById('send-confirm-modal').style.display = 'flex';
+  _scAuthShow();
+  try{
+    var pr = await _scPrepare(null, true, asset);
+    if(!pr || _cmbPending !== q) return;
+    if(pr.inputs < 2){                                // nothing would get bigger: don't spend a fee on it
+      closeSendConfirm(false);
+      _swStatus('✅ Your ' + tk + ' is already combined. Nothing to do.', 'var(--green)');
+      return;
+    }
+    q.prep = pr;
+    var many = pr.batches > 1, all = many ? pr.fee * BigInt(pr.coins) / BigInt(pr.inputs) : pr.fee;
+    setText('sc-amt', pr.coins.toLocaleString() + ' coins → ' + (many ? 'about ' + pr.batches : 1));
+    _scFeeRows((many ? '≈ ' : '') + _atomsFmt(all) + ' ' + tk, many ? 'about ' + pr.batches : (_balHidden() ? '••••••' : _atomsFmt(pr.amount) + ' ' + tk), many ? 'Batches' : 'You keep');
+    setText('sc-fee-label', many ? 'Network fee (total)' : 'Network fee (exact)');
+    _scSetStatus((many ? 'You confirm once. It then runs by itself, also while the app is locked. ' : '') + 'The fee may be slightly higher if smaller batches are needed.', 'var(--muted)');
+  }catch(e){
+    if(_cmbPending !== q) return;
+    _scFeeRows('—', '—', 'You keep');
+    _scSetStatus('❌ ' + _spendFailMsg(e && e.message, asset), 'var(--coral)');
+  }
+}
+async function _executeCombine(){
+  var q = _cmbPending; _cmbPending = null;
+  var prep = q && q.prep; _scPrep = null;
+  if(!prep || !prep.token || _swBusy || _sending || _locked){ _discardPrep(); return; }
+  try{
+    var r = await _withTimeout(_wCmd('startCombine', {token:prep.token}), 60000);
+    console.log('[COMBINE] started ' + prep.coins + ' coins of ' + q.asset + ', about ' + prep.batches + ' batches');
+    if(!_cmbRun) _cmbRun = {id:r && r.id, asset:q.asset, sent:0, batches:prep.batches, joined:0, coins:prep.coins, fees:0};
+    _combineShow();
+  }catch(e){
+    console.warn('[COMBINE] start failed:', e && e.message);
+    _swStatus('❌ ' + _formatWalletError(e && e.message), 'var(--coral)');
+  }
+}
+function _combineStop(){
+  if(!_cmbRun || _cmbRun.stopping) return;
+  _cmbRun.stopping = true;
+  _wCmd('stopCombine').catch(function(){});
+  _combineShow();
+}
+function _combineShow(){
+  var b = document.getElementById('sw-combine'), t = b && b.querySelector('span'), c = _cmbRun;
+  if(t) t.textContent = c ? (c.stopping ? 'Stopping…' : 'Stop') : 'Combine Coins';
+  if(!c) return;
+  _swStatus(c.stopping ? '⏳ Finishing this batch, then stopping…'
+    : '⏳ Combining ' + SW_ASSETS[c.asset].tk + ': batch ' + Math.min(c.sent + 1, c.batches) + ' of ' + (c.batches > 1 ? 'about ' : '') + c.batches + ' · ' + c.joined.toLocaleString() + ' coins done. You can lock or hide the app, it keeps going.');
+}
+// From the main process after each batch, and once at the end. Every event carries the whole run, so a missed one doesn't matter.
+function _onCombine(d){
+  if(!SW_ASSETS[d.asset]) return;
+  var tk = SW_ASSETS[d.asset].tk, hashes = d.hashes || [], now = Math.floor(Date.now()/1000);
+  console.log('[COMBINE] ' + d.state + ' batch ' + d.sent + '/' + d.batches + ' coins ' + d.joined + (d.message ? ' · ' + d.message : ''));
+  var c = _cmbRun && _cmbRun.id === d.id ? _cmbRun : (_cmbRun = {id:d.id, asset:d.asset, fees:0});
+  c.sent = d.sent; c.batches = d.batches; c.joined = d.joined; c.coins = d.coins;
+  if(d.refusals > 0) _combineSet({id:d.id + 'x', x:1, a:d.asset, t:now});          // one "Failed combine" row
+  if(hashes.length || d.unsure) _combineSet({id:d.id, h:hashes.concat(d.unsure || []), n:d.joined, m:fromAtoms(d.amount || '0')});
+  // A row until the wallet lists it itself. Only the fee leaves the wallet.
+  var fee = fromAtoms(d.fees || '0'), have = {}; (W.transactions || []).forEach(function(t){ if(t) have[t.txid] = 1; });
+  if(d.state === 'batch') hashes.forEach(function(h, i){
+    if(!have[h]) W.transactions.unshift({type:'out', self:true, asset:d.asset, amount:0, fee:i === hashes.length - 1 ? fee - c.fees : 0, _feeExact:true, timestamp:now, txid:h, confirmed:false, sentAt:W.scanHeight || 0});
+  });
+  c.fees = fee;
+  if(d.state === 'start' || d.state === 'batch') _combineShow();
+  else {
+    _cmbRun = null; _combineShow();
+    var some = d.sent > 0 ? d.joined.toLocaleString() + ' ' + tk + ' coins combined. ' : '';
+    if(d.state === 'done'){ _swStatus('✅ ' + some + 'They unlock in about 20 minutes, then you can swap.', 'var(--green)'); toast('✅ ' + tk + ' coins combined', 4000); }
+    else if(d.state === 'stopped') _swStatus((some || 'Stopped. ') + 'Press Combine Coins to do the rest.', 'var(--muted)');
+    else if(d.state === 'unsure') _swStatus('⚠️ ' + some + 'The last batch may still be on its way. Your coins are safe. Wait about 20 minutes and check History before trying again.', 'var(--yellow)');
+    else _swStatus('❌ ' + some + _formatWalletError(d.message) + (some ? '. Press Combine Coins to do the rest.' : ''), 'var(--coral)');
+  }
+  if(_locked) save(); else if(d.state !== 'start') _combineRefresh();
+}
+async function _combineRefresh(){
+  try{ await _applyNativeBalances(); }catch(e){}
+  try{ await _rebuildHistoryFromWallet(); }catch(e){}
+  try{ save(); updBals(); renderRecentTxs(); renderAllTxs(); }catch(e){}
+  try{ swRefresh(); _combineShow(); }catch(e){}
 }
 async function _executeSwap(){
   var q = _swPending; _swPending = null;

@@ -211,8 +211,10 @@ const std::vector<Method>& methods() {
     {"tx_history", false, {}},
     {"reserve_info", false, {}},
     {"prepare_txs", false, {{"json", Field::Str, true, kMaxTxJson, 0, 0}, {"sweep", Field::Flag, false, 0, 0, 1}}},
-    {"coins", false, {}},
-    {"prepare_combine", false, {{"asset", Field::Str, true, 8, 0, 0}}},
+    {"coins", false, {{"asset", Field::Str, true, 8, 0, 0}}},
+    {"prepare_combine", false, {{"asset", Field::Str, true, 8, 0, 0},
+                                {"max", Field::Int, true, 0, 2, 144},
+                                {"below", Field::Str, false, 20, 0, 0}}},
     {"relay_prepared", false, {}},
     {"discard_prepared", false, {}},
     {"rescan", false, {{"height", Field::Int, false, 0, 0, kMaxHeight}}},
@@ -586,10 +588,10 @@ std::string dispatch_wallet(const std::string& m, const Val& p) {
     int sweep = ival(p, "sweep") ? 1 : 0;
     return jcall([&](char** e) { return zios_wallet_prepare_txs(need(), j, sweep, e); });
   }
-  if (m == "coins") return jcall([&](char** e) { return zios_wallet_coins(need(), e); });
+  if (m == "coins") return jcall([&](char** e) { return zios_wallet_coins(need(), sval(p, "asset"), e); });
   if (m == "prepare_combine") {
-    const char* asset = sval(p, "asset");
-    return jcall([&](char** e) { return zios_wallet_prepare_combine(need(), asset, e); });
+    int max_coins = (int)ival(p, "max");
+    return jcall([&](char** e) { return zios_wallet_prepare_combine(need(), sval(p, "asset"), max_coins, sval(p, "below"), e); });
   }
   if (m == "relay_prepared") return jcall([&](char** e) { return zios_wallet_relay_prepared(need(), e); });
   if (m == "discard_prepared") { if (wallet) zios_wallet_discard_prepared(wallet); return "{\"ok\":true}"; }

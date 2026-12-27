@@ -1,40 +1,43 @@
 diff --git a/src/wallet/monero_wallet_full.cpp b/src/wallet/monero_wallet_full.cpp
-index d81409d..ea06810 100644
+index d81409d..4eda308 100644
 --- a/src/wallet/monero_wallet_full.cpp
 +++ b/src/wallet/monero_wallet_full.cpp
-@@ -2361,6 +2361,57 @@ namespace monero {
+@@ -2361,6 +2361,60 @@ namespace monero {
      return txs;
    }
  
-+  // Same conditions as wallet2::create_transactions_all()
-+  static bool is_spendable_coin(wallet2& w2, const wallet2::transfer_details& td, const std::string& asset) {
-+    return td.asset_type == asset && !td.m_spent && !td.m_frozen && !td.m_key_image_partial && td.m_subaddr_index.major == 0 &&
-+           td.amount() > 0 && w2.is_transfer_unlocked(td);
-+  }
-+
-+  size_t monero_wallet_full::count_unlocked_coins(const std::string& asset) {
-+    wallet2::transfer_container coins;
-+    m_w2->get_transfers(coins);
-+    size_t n = 0;
-+    for (const auto& td : coins) if (is_spendable_coin(*m_w2, td, asset)) n++;
-+    return n;
-+  }
-+
-+  std::vector<std::shared_ptr<monero_tx_wallet>> monero_wallet_full::combine_coins(const std::string& asset, size_t max_coins, size_t& coins_left) {
-+    coins_left = 0;
-+
++  // Coins of an asset that are worth combining, largest first. Same conditions as wallet2::create_transactions_all()
++  static std::vector<size_t> find_combinable_coins(wallet2& w2, const wallet2::transfer_container& all, const std::string& asset) {
 +    // the fee one more input adds: a coin worth less than that is left out by wallet2 too
-+    const uint64_t fee_per_coin = m_w2->get_base_fee(m_w2->adjust_priority(0)) *
-+      (m_w2->estimate_tx_size_and_weight(true, 2, 0, 2, 0).second - m_w2->estimate_tx_size_and_weight(true, 1, 0, 2, 0).second);
-+
-+    wallet2::transfer_container all;
-+    m_w2->get_transfers(all);
++    const uint64_t fee_per_coin = w2.get_base_fee(w2.adjust_priority(0)) *
++      (w2.estimate_tx_size_and_weight(true, 2, 0, 2, 0).second - w2.estimate_tx_size_and_weight(true, 1, 0, 2, 0).second);
 +    std::vector<size_t> coins;
 +    for (size_t i = 0; i < all.size(); i++) {
-+      if (is_spendable_coin(*m_w2, all[i], asset) && all[i].amount() > fee_per_coin) coins.push_back(i);
++      const auto& td = all[i];
++      if (td.asset_type == asset && !td.m_spent && !td.m_frozen && !td.m_key_image_partial && td.m_subaddr_index.major == 0 &&
++          td.amount() > fee_per_coin && w2.is_transfer_unlocked(td)) coins.push_back(i);
 +    }
-+    if (coins.size() < 2 || max_coins < 2) return std::vector<std::shared_ptr<monero_tx_wallet>>();
 +    std::stable_sort(coins.begin(), coins.end(), [&](size_t a, size_t b) { return all[a].amount() > all[b].amount(); });
++    return coins;
++  }
++
++  std::vector<uint64_t> monero_wallet_full::get_combinable_coins(const std::string& asset) {
++    wallet2::transfer_container all;
++    m_w2->get_transfers(all);
++    std::vector<uint64_t> amounts;
++    for (size_t i : find_combinable_coins(*m_w2, all, asset)) amounts.push_back(all[i].amount());
++    return amounts;
++  }
++
++  std::vector<std::shared_ptr<monero_tx_wallet>> monero_wallet_full::combine_coins(const std::string& asset, size_t max_coins, uint64_t below, size_t& coins_left) {
++    wallet2::transfer_container all;
++    m_w2->get_transfers(all);
++    const std::vector<size_t> coins = find_combinable_coins(*m_w2, all, asset);
++    size_t big = 0;
++    while (below > 0 && big < coins.size() && all[coins[big]].amount() >= below) big++;
++    const size_t end = std::min(coins.size(), big + max_coins);
++    coins_left = coins.size() - end;
++    if (end - big < 2) return std::vector<std::shared_ptr<monero_tx_wallet>>();
 +
 +    // the sweep takes every coin that isn't frozen, so freeze the ones that must wait and always release them again
 +    struct thaw_guard {
@@ -42,11 +45,11 @@ index d81409d..ea06810 100644
 +      std::vector<size_t> frozen;
 +      ~thaw_guard() { for (size_t i : frozen) { try { w2.thaw(i); } catch (...) { } } }
 +    } guard{*m_w2, {}};
-+    for (size_t i = max_coins; i < coins.size(); i++) {
++    for (size_t i = 0; i < coins.size(); i++) {
++      if (i >= big && i < end) continue;
 +      guard.frozen.push_back(coins[i]);
 +      m_w2->freeze(coins[i]);
 +    }
-+    coins_left = guard.frozen.size();
 +
 +    monero_tx_config config;
 +    config.m_address = get_primary_address();
@@ -60,28 +63,39 @@ index d81409d..ea06810 100644
    std::vector<std::shared_ptr<monero_tx_wallet>> monero_wallet_full::sweep_account(const monero_tx_config& config) {
  
      // validate config
+@@ -2801,6 +2855,8 @@ namespace monero {
+       // commit tx
+       try {
+         m_w2->commit_tx(ptx);
++      } catch (const tools::error::tx_rejected& e) {
++        throw std::runtime_error("Failed to commit tx" + std::string(e.what()) + ": " + e.reason());
+       } catch (const std::exception& e) {
+         throw std::runtime_error("Failed to commit tx" + std::string(e.what()));
+       }
 diff --git a/src/wallet/monero_wallet_full.h b/src/wallet/monero_wallet_full.h
-index 6a3fd37..bdbc441 100644
+index 6a3fd37..63bfe44 100644
 --- a/src/wallet/monero_wallet_full.h
 +++ b/src/wallet/monero_wallet_full.h
-@@ -270,6 +270,21 @@ namespace monero {
+@@ -270,6 +270,23 @@ namespace monero {
      bool is_output_frozen(const std::string& key_image) override;
      std::vector<std::shared_ptr<monero_tx_wallet>> create_txs(const monero_tx_config& config) override;
      std::vector<std::shared_ptr<monero_tx_wallet>> sweep_unlocked(const monero_tx_config& config) override;
 +
 +    /**
-+     * Number of coins (unspent outputs) of an asset in account 0 that can be spent now.
++     * Amounts of the unlocked coins (unspent outputs) of an asset in account 0, largest first. Coins worth less
++     * than their own fee are left out.
 +     */
-+    size_t count_unlocked_coins(const std::string& asset);
++    std::vector<uint64_t> get_combinable_coins(const std::string& asset);
 +
 +    /**
-+     * Builds, without relaying, transactions that merge up to max_coins unlocked coins of an asset in account 0,
-+     * largest first, into the wallet's primary address. Coins worth less than their own fee are left out.
++     * Builds, without relaying, a transaction that merges up to max_coins of those coins, largest first, into the
++     * wallet's primary address.
 +     *
-+     * @param coins_left is set to the number of coins worth merging that did not fit
-+     * @return the transactions, empty when fewer than two coins are worth merging
++     * @param below leaves coins of this amount or more alone (0 = no limit)
++     * @param coins_left is set to the number of coins smaller than that which did not fit
++     * @return the transaction, empty when fewer than two coins are left
 +     */
-+    std::vector<std::shared_ptr<monero_tx_wallet>> combine_coins(const std::string& asset, size_t max_coins, size_t& coins_left);
++    std::vector<std::shared_ptr<monero_tx_wallet>> combine_coins(const std::string& asset, size_t max_coins, uint64_t below, size_t& coins_left);
 +
      std::shared_ptr<monero_tx_wallet> sweep_output(const monero_tx_config& config) override;
      std::vector<std::shared_ptr<monero_tx_wallet>> sweep_dust(bool relay = false) override;

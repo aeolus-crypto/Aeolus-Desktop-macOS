@@ -104,17 +104,20 @@ char* zios_wallet_reserve_info(zios_wallet* w, char** err);
  *
  * zios_wallet_relay_prepared broadcasts what was prepared and forgets it: {"txs":[{hash,fee}]}.
  * The caller enforces the send PIN (and the review timeout) before calling.
+ * A refused transaction leaves its coins free; the error then ends with the node's reason.
  * zios_wallet_discard_prepared forgets it without broadcasting. */
 char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, char** err);
 
-/* Coins (unspent outputs) that can be spent now: {"ZPH":n,"ZSD":n,"ZRS":n,"ZYS":n} */
-char* zios_wallet_coins(zios_wallet* w, char** err);
+/* Coins (unspent outputs) of one asset that can be combined now, largest first: {"amounts":["n",...]} */
+char* zios_wallet_coins(zios_wallet* w, const char* asset, char** err);
 
 /* Like zios_wallet_prepare_txs, but merges the largest unlocked coins of one asset into the wallet's
- * own primary address. Takes a limited number at a time; "left" is how many more could be merged by
- * calling it again after the relay. Fails with "Nothing to combine" when there are fewer than two.
- * Out: {"fee","amount","count","inputs":n,"left":n} */
-char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, char** err);
+ * own primary address, in one transaction. Takes at most max_coins (2 to 144, what one transaction holds)
+ * and leaves coins of `below` (atomic string, NULL or "" = no limit) or more alone; "left" is how many more
+ * could be merged by calling it again after the relay. Fails with "Nothing to combine" when there are fewer
+ * than two, and with "Transaction sanity check failed" when their decoys would repeat too much: ask for fewer.
+ * Out: {"fee","amount","count":1,"inputs":n,"left":n,"hash"} */
+char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, int max_coins, const char* below, char** err);
 
 char* zios_wallet_relay_prepared(zios_wallet* w, char** err);
 void zios_wallet_discard_prepared(zios_wallet* w);

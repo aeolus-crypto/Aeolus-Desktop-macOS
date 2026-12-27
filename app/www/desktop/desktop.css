@@ -289,6 +289,7 @@ body.dsk-min{--m-line:rgba(255,255,255,.07);--m-mut:rgba(232,238,255,.5);--m-dim
 .dsk-min #page-swap .sw-row span:first-child{color:var(--m-mut)}
 .dsk-min #page-swap .sw-foot{display:flex !important;align-items:center;justify-content:space-between;margin-top:18px !important;background:none !important;border:0 !important}
 .dsk-min #page-swap .sw-prev{width:auto !important;height:50px !important;padding:0 32px !important;border-radius:14px !important}
+.dsk-min #sw-combine{height:50px;padding:0 20px;border-radius:14px;font-size:14px}
 .dsk-min #page-settings .scroll{padding-top:26px !important}
 .dsk-min .m-set{display:grid;grid-template-columns:1fr 1fr;gap:0 60px}
 .dsk-min .m-grp{margin-bottom:28px}
@@ -442,10 +443,10 @@ body.dsk-wp #dsk-actions button.on{background:rgba(255,255,255,.18) !important;b
 #dsk-wpanel [data-wp="recv"] .sh>div:nth-of-type(1)>div:last-child{align-items:flex-start !important}
 #dsk-wpanel #page-history .hf-row{display:flex !important;justify-content:flex-start}
 #dsk-wpanel #page-history .hf-chip{flex:0 0 auto !important;width:auto !important;padding:0 18px !important;height:36px}
-#sh-book.open,#sh-comb.open{display:flex !important;align-items:center;justify-content:center}
-#sh-book .sh,#sh-comb .sh{position:relative !important;bottom:auto !important;transform:none !important;width:560px !important;max-width:90vw;margin:0 auto !important;border-radius:18px !important;
+#sh-book.open{display:flex !important;align-items:center;justify-content:center}
+#sh-book .sh{position:relative !important;bottom:auto !important;transform:none !important;width:560px !important;max-width:90vw;margin:0 auto !important;border-radius:18px !important;
   background:rgba(22,24,36,.82) !important;border:1px solid rgba(255,255,255,.1) !important;backdrop-filter:blur(22px)}
-#sh-book .shdl,#sh-comb .shdl{display:none !important}
+#sh-book .shdl{display:none !important}
 body.dsk-wp.dsk-min #dsk-actions button:first-child{background:rgba(255,255,255,.07) !important;box-shadow:none !important}
 body.dsk-wp.dsk-min #dsk-actions button.on:first-child{background:rgba(255,255,255,.18) !important}
 .m-cgrid{display:grid;grid-template-columns:52px 1fr;gap:8px;height:100%}

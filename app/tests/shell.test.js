@@ -94,3 +94,10 @@ test('a covered window does not lock the wallet, a hidden one does', () => {
   assert.equal(locks(false, false), 1);
   assert.equal(locks(true, true), 1);
 });
+
+test('sleep, lid close and wake-up reach a running combine, and it keeps the Mac awake meanwhile', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+  assert.match(src, /'suspend', \(\) => \{ clearTimeout\(wake\); ctx\.wallet\.combine\.sleep\(true\);/);
+  assert.match(src, /'resume',[\s\S]{0,120}setTimeout\(\(\) => ctx\.wallet\.combine\.sleep\(false\), 5_000\)/);
+  assert.match(src, /keepAwake\(e\.state === 'start' \|\| e\.state === 'batch'\)/);
+});

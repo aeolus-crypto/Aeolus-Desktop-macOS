@@ -545,7 +545,7 @@
       expireStalePending();
       var box = $('recent-txs'); if (!box) return;
       if (!Array.isArray(W.transactions)) W.transactions = [];
-      var txs = W.transactions.slice(0, 2);
+      var cmb = _combineIndex(), txs = W.transactions.filter(function (t) { return !(t && cmb[t.txid]); }).slice(0, 2);
       var msg = W.scanHeight > 0 ? 'No transactions found' : 'Sync wallet to see transactions';
       box.innerHTML = txs.length ? txs.map(function (tx) { return safeTxRow(tx, false); }).join('')
         : '<div style="font-size:13px;color:var(--muted);text-align:center;padding:24px 0">' + msg + '</div>';
@@ -765,6 +765,7 @@
     var ph = document.querySelector('#page-swap .ph'); if (!ph || $('m-mint')) return;
     var sub = ph.querySelector('h2 + div'); if (sub) sub.textContent = 'Convert between Zephyr assets at the protocol rate. No third party.';
     ph.appendChild(el('div', { class: 'm-mint', id: 'm-mint' }, '<span class="k">Minting right now</span><span class="mp" id="m-mint-zsd"><i></i>ZSD …</span><span class="mp" id="m-mint-zrs"><i></i>ZRS …</span>'));
+    $('sw-btn').before($('sw-combine'));   // the header has no room for it next to the minting state
     var rr = $('sw-rr'); if (rr && rr.parentNode) rr.parentNode.style.display = 'none';
   }
   function mintState(rr, ma) {
@@ -799,7 +800,7 @@
     if (ver) { var vs = ver.querySelector('span'); if (vs) vs.textContent = 'Aeolus Wallet ' + VER; }
     var colA = el('div', { class: 'm-col' }), colB = el('div', { class: 'm-col' });
     colA.appendChild(grp('Security', [$('cp-name') ? $('cp-name').closest('.si2') : rows['Change PIN'], dr[1], rows['View Seed Phrase']]));
-    colA.appendChild(grp('Wallet', [rows['Copy Address'], rows['Address Book'], rows['Display Currency'], rows['Combine Coins'], rows['Rescan Wallet'], resc, rows['History from Wallet Records']]));
+    colA.appendChild(grp('Wallet', [rows['Copy Address'], rows['Address Book'], rows['Display Currency'], rows['Rescan Wallet'], resc, rows['History from Wallet Records']]));
     colB.appendChild(grp('Privacy &amp; network', [dr[0], $('dsk-nodekeys'), rows['Node / RPC'], rows['Auto-Sync Interval']]));
     colB.appendChild(grp('Background &amp; auto-lock', [rows['Background Sync'], rows['Payment Alerts'], $('dsk-run-bg'), $('dsk-lock-idle'), $('dsk-lock-hide'), $('dsk-quit-row')]));
     colB.appendChild(grp('About', [ver, rows['Email Debug Log'], rows['Delete Wallet']]));

@@ -15,6 +15,7 @@ const txConfigShape = (j) => {
 const { writeAtomic, withTemps } = require('../core/sealed');
 const nodes = require('../core/nodes');
 const vaultkey = require('../core/vaultkey');
+const { Combine } = require('./combine');
 
 const V2 = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const PREPARED_TTL = 180_000;
@@ -24,7 +25,7 @@ const MAX_KEYS_B64 = 1 << 20;
 const MAX_CACHE_B64 = 62 << 20;
 
 class WalletPlugin {
-  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null }) {
+  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null, onCombine }) {
     this.engine = engine;
     this.gateway = gateway;
     this.tor = tor;
@@ -50,6 +51,7 @@ class WalletPlugin {
     this.stores = stores;
     this.page = page;
     this.onWipe = onWipe;
+    this.combine = new Combine(this, { onEvent: onCombine });
     this.guard = new vaultkey.UnlockGuard(auth.s);
     this.sessionPw = null;
     this._unlocked = false;
@@ -148,6 +150,7 @@ class WalletPlugin {
 
   async _clearPrepared() {
     this.prepared = null;
+    this.combine.cleared();
     if (this.open) { try { await this.engine.call('discard_prepared'); } catch (_) {} }
   }
 
@@ -169,6 +172,14 @@ class WalletPlugin {
       await this._selfTest();
       if (!config) throw new Error('No wallet config');
       const password = this._vaultPassword();   // throws while a wrapped wallet has had no PIN this run
+      // The page opens the wallet again after a failed sync. Closing it here would end a combine.
+      if (this.combine.running && this.open) {
+        const info = await this.engine.call('info');
+        if (expectAddress && expectAddress === info.address && !info.viewOnly) {
+          await this._connect((config.server && config.server.uri) || this.nodeUrl);
+          return { address: info.address, viewKey: info.viewKey || '', viewOnly: false };
+        }
+      }
       await this._closeNow();
       this.wiped = false;
       const uri = (config.server && config.server.uri) || this.nodeUrl || 'https://node.lateo.dev:443';   // never open without a node
@@ -317,7 +328,6 @@ class WalletPlugin {
   _query(m) { return this._serial(async () => { if (!this.open) throw new Error('No wallet'); return this.engine.call(m); }); }
   getTxHistory() { return this._query('tx_history'); }
   getBalances() { return this._query('balances'); }
-  getCoins() { return this._query('coins'); }
   getReserveInfo() { return this._query('reserve_info'); }
 
   async validateAddress({ address = '' }) {
@@ -361,7 +371,7 @@ class WalletPlugin {
   async lock() {
     this._unlocked = false;
     this.auth.disarm();
-    if (this.prepared) {
+    if (this.combine.dropReview() || this.prepared) {
       this.prepared = null;   // a prepared send can't be relayed any more; drop the engine's copy too
       if (this.open) this.engine.call('discard_prepared').catch(() => {});
     }
@@ -397,24 +407,13 @@ class WalletPlugin {
   prepareTxs({ txConfigJson = '{}', nodeUrl = '', sweep = false }) {
     this.auth.disarm();
     if (!txConfigShape(txConfigJson)) return Promise.reject(new Error('Bad transaction config'));
-    return this._prepare(nodeUrl, 'prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 });
-  }
-
-  /** Merges many small coins of one asset into the wallet's own address; relayed like a send, with the PIN. */
-  prepareCombine({ asset = '', nodeUrl = '' }) {
-    this.auth.disarm();
-    if (!V2.has(asset)) return Promise.reject(new Error('Bad asset'));
-    return this._prepare(nodeUrl, 'prepare_combine', { asset });
-  }
-
-  _prepare(nodeUrl, method, params) {
     if (!this._unlocked) return Promise.reject(new Error('Wallet is locked — enter your PIN'));
     return this._serial(async () => {
       await this._clearPrepared();
       try {
         if (!this.open) throw new Error('No wallet');
         if (nodeUrl) await this._connect(nodeUrl);
-        const r = await this.engine.call(method, params);
+        const r = await this.engine.call('prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 });
         const token = crypto.randomBytes(16).toString('hex');
         this.prepared = { token, at: Date.now() };
         r.token = token;
@@ -451,7 +450,12 @@ class WalletPlugin {
     return this._serial(async () => { await this._clearPrepared(); return { ok: true }; });
   }
 
+  prepareCombine(a) { return this.combine.prepare(a); }
+  startCombine(a) { return this.combine.start(a); }
+  stopCombine() { return this.combine.stop(); }
+
   async rescanWallet({ height = 0 }) {
+    if (this.combine.running) throw new Error('Your coins are being combined. Stop that first, then rescan.');
     let h = Number(height);
     h = Number.isFinite(h) && h > 0 ? Math.min(Math.floor(h), 1e15) : 0;
     await this.stopSyncing();
@@ -470,6 +474,7 @@ class WalletPlugin {
 
   async _closeNow() {
     this.prepared = null;
+    this.combine.close();
     if (!this.open) return;
     try { await this.engine.call('stop_syncing'); } catch (_) {}
     if (!this.wiped) { try { await this._persist(); } catch (_) {} }
@@ -487,6 +492,7 @@ class WalletPlugin {
     this.stopSyncing();
     return this._serial(async () => {
       this.prepared = null;
+      this.combine.close();
       if (this.open) { try { await this.engine.call('close'); } catch (_) {} this.open = false; }
       this._wipeFiles();
       return { ok: true };
@@ -496,6 +502,7 @@ class WalletPlugin {
   // The secrets go at once and only once: a wallet made while the old one still closes keeps its own.
   async wipe() {
     this.wiped = true;
+    this.combine.close();
     this.vault.clear();
     this.auth.clear();
     this._dropSession();
@@ -512,6 +519,7 @@ class WalletPlugin {
   async torStatus() { return { status: this.tor.status, progress: this.tor.progress }; }
 
   async shutdown() {
+    this.combine.quit();
     this.stopSyncing();
     await Promise.race([this._serial(() => this._closeNow()), new Promise((r) => setTimeout(r, 4000))]);
     this._dropSession();
