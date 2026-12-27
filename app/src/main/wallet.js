@@ -38,6 +38,7 @@ class WalletPlugin {
     this.vault = vault;
     this.dir = path.join(dataDir, 'zephyr');
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    this.dir = fs.realpathSync(this.dir);   // the engine's sandbox follows no links
     this.emit = emit;
     this.onEvent = onEvent;
     this.log = log;

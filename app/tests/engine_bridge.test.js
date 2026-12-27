@@ -142,7 +142,7 @@ async function opened(folder) {
 
 test('engine: its sandbox allows the wallet folder and the local gateway, nothing else',
   { skip: skipWhy || (process.platform !== 'darwin' && 'needs a Mac') }, async () => {
-    const dir = tmp(), folder = path.join(dir, 'zephyr');
+    const dir = fs.realpathSync(tmp()), folder = path.join(dir, 'zephyr');
     fs.mkdirSync(folder);
     fs.writeFileSync(path.join(dir, 'outside'), 'x');
     const e = await opened(folder);

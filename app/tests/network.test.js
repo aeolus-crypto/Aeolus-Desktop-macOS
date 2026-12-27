@@ -208,7 +208,7 @@ test('when lsof does not work the connection is refused and the reason is shown'
 const ENGINE = process.env.AEOLUS_ENGINE;
 test('the real engine is let through to the node', { skip: noLsof || (!ENGINE && 'no engine built') }, async () => {
   const { Engine } = require('../src/main/engine');
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-net-'));
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-net-')));
   const engine = new Engine(ENGINE, { folder });
   const { g, echo, count } = await echoGateway({ allowedPids: () => [process.pid, engine.proc && engine.proc.pid] });
   try {

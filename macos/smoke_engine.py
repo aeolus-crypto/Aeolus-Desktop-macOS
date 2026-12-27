@@ -67,6 +67,7 @@ def check(cond, what):
 
 
 with tempfile.TemporaryDirectory() as top:
+    top = os.path.realpath(top)
     folder = os.path.join(top, "wallet")
     os.mkdir(folder)
     a, b, outside = os.path.join(folder, "a"), os.path.join(folder, "b"), os.path.join(top, "outside")
