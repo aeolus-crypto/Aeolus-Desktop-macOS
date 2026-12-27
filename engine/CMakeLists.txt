@@ -14,7 +14,7 @@ if(NOT EXISTS "${ZEPHYR_FFI_LIB}")
 endif()
 
 add_executable(aeolus-engine aeolus_engine_main.cpp engine_sandbox.cpp)
-target_include_directories(aeolus-engine PRIVATE third_party third_party/rapidjson/include)
+target_include_directories(aeolus-engine SYSTEM PRIVATE third_party third_party/rapidjson/include)
 if(AEOLUS_TEST_STAGENET)
   target_compile_definitions(aeolus-engine PRIVATE AEOLUS_TEST_STAGENET)
 endif()
