@@ -1,6 +1,4 @@
 name: Publish release
-# Started by hand only. Takes the three DMGs from finished "macOS app" runs and makes a draft release of the
-# version in app/package.json. It goes public only when "publish" is ticked.
 on:
   workflow_dispatch:
     inputs:
@@ -44,7 +42,6 @@ jobs:
             FROM=
             for RUN in $RUNS; do
               test "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .path | cut -d@ -f1)" = .github/workflows/macos.yml
-              # A run can fail for one Mac and still hold good builds for the others.
               OK="$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq "[.jobs[] | select(.name == \"$MAC\" and .conclusion == \"success\")] | length")"
               [ "$OK" = 0 ] || FROM="$RUN"
             done

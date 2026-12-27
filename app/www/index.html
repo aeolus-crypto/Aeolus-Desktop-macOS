@@ -29,7 +29,6 @@ body{display:flex;justify-content:center;align-items:center;font-family:var(--fo
 .page{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg0);z-index:1}
 
 *,*::before,*::after{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-/* Only what you type in a box can be selected/pasted (needed to paste addresses). */
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #sh-seed .sh{overflow-y:auto;max-height:92vh}
 .sg{gap:6px}
@@ -910,14 +909,13 @@ textarea{resize:none;line-height:1.65}
 
 <div id="toast"></div>
 
-<!-- Must load before the main script. -->
 <script src="zephyr-native.js"></script>
 
 <script>
 const SK = "zw_v8";
 const ATOMS = 1000000000000n;
 
-// doWipe() clears these.
+// cleared by doWipe()
 const STORAGE_KEYS = {
   local: [
     'zw_v8',
@@ -975,7 +973,7 @@ let W = {
   transactions: [],
   scanHeight: 0
 };
-let sendAsset='ZPH', _sending=false, _locked=false, txFilter='all', pinBuf='', spBuf='', spFirst='', spPhase=0, curWallet=null, _seedRevealBuf='';
+let sendAsset='ZPH', _sending=false, _locked=false, pinBuf='', spBuf='', spFirst='', spPhase=0, curWallet=null, _seedRevealBuf='';
 let selectedNodeIdx=0, autoConnect=true;
 let toastT, _syncing=false;
 let _nextSyncTimer = null;
@@ -1101,7 +1099,6 @@ try{
   var _ss = JSON.parse(localStorage.getItem(_sendSessionKey)||'null');
   if(_ss && _ss.active){ _sendSessionActive = true; _sendSessionLog = _ss.log||[]; _sendSessionLog.push('--- APP REOPENED '+new Date().toISOString()+' ---'); }
 }catch(e){}
-// Logs never hold seeds, keys, addresses, txids or amounts (window.AeolusPrivacy, src/core/privacy.js).
 function _pvRedact(s){ return (window.AeolusPrivacy && AeolusPrivacy.redact) ? AeolusPrivacy.redact(s) : _redactTxids(s); }
 try{ var _saved = JSON.parse(localStorage.getItem(_debugLogKey)||'[]'); if(Array.isArray(_saved)) _debugLog = _saved.slice(-300).map(function(x){ return _pvRedact(x); }); }catch(e){}
 
@@ -1230,10 +1227,9 @@ async function restoreWallet(phrase){
 
 function fromAtoms(n){return Number((BigInt(n||0)*1000000n)/ATOMS)/1000000;}
 function toAtoms(amt){
-  // Integer math only: a float would lose precision and make sends arrive short.
+  // no floats: money
   var str = (typeof amt === 'string') ? amt.trim() : Number(amt).toFixed(12);
   if(!str || str === '.') return 0n;
-  // Plain decimals only: "1e-7" would otherwise parse as 17
   if(!/^-?\d*\.?\d*$/.test(str)) throw new Error('Invalid amount: ' + str);
   var neg = str[0] === '-'; if(neg) str = str.slice(1);
   var parts = str.split('.');
@@ -1262,7 +1258,7 @@ function toAtoms(amt){
 const SecStore = {
   _LEGACY: '_ss_',
   _native(){ return typeof window.SecureStorage !== 'undefined' && window.SecureStorage !== null; },
-  // Fail closed: no native store → error, never a silent localStorage write.
+  // never fall back to localStorage
   _need(){ if(!this._native()) throw new Error('Secure storage unavailable'); },
   async set(key, value){
     this._need();
@@ -1282,7 +1278,6 @@ const SecStore = {
     try{ localStorage.removeItem(this._LEGACY+key); }catch(e){}
     if(this._native()){ try{ await window.SecureStorage.removeItem(key); }catch(e){} }
   },
-  // Copy to the native store, read it back, and only then delete the localStorage copy.
   async _moveLegacy(key, val){
     await window.SecureStorage.setItem(key, val);
     if((await window.SecureStorage.getItem(key)) === val) localStorage.removeItem(this._LEGACY+key);
@@ -1320,7 +1315,7 @@ const SecStore = {
 
 function save(){
   try{
-    // With an encrypted copy stored, the plain view key must not go to localStorage.
+    // no plain view key here
     var _vkEnc = false; try{ _vkEnc = localStorage.getItem('zw_vk_enc')==='1'; }catch(e){}
     const safeWallet = W.wallet ? {
       address:       W.wallet.address,
@@ -1357,8 +1352,6 @@ function save(){
   }
 }
 
-// The random pepper mixed into every PIN derivation is kept only in secure storage, as are the encrypted seed
-// and view key, so a copy of localStorage can't be decrypted even with the right PIN.
 var _SALT_KEY         = 'zw_pin_salt';
 var _ENC_MNEMONIC_KEY = 'zw_enc_mnemonic';
 var _ENC_VIEWKEY_KEY  = 'zw_enc_viewkey';
@@ -1374,7 +1367,7 @@ async function getPepper(createIfMissing) {
     if (b64) { _pepperCache = Uint8Array.from(atob(b64), function(c){ return c.charCodeAt(0); }); return _pepperCache; }
   } catch(e) {
     console.warn('getPepper read failed');
-    if (createIfMissing) throw e;   // never create a new pepper because a read failed
+    if (createIfMissing) throw e;   // never replace a pepper after a read error
     return null;
   }
   if (!createIfMissing) return null;
@@ -1398,7 +1391,6 @@ async function derivePinKey(pin, salt, pepper, ver, iter) {
   ver = ver || 2; iter = iter || (ver === 2 ? KDF_ITER : _V1_ITER);
   var hasPep = !!(pepper && pepper.length);
   if (ver === 2 && !hasPep) throw new Error('pepper required');
-  // Cached per PIN entry (keyed by a SHA-256 digest) and wiped on lock.
   var ck = await _kdfCacheKey(ver, iter, salt, hasPep ? pepper : null, pin);
   if (_kdfCache[ck]) return _kdfCache[ck];
   var p = (async function(){
@@ -1569,7 +1561,6 @@ async function saveSecure(pin, walletObj) {
 
 var _MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function _numSafe(v){ var n=(typeof v==='number')?v:parseFloat(v); return (typeof n==='number'&&isFinite(n))?n:0; }
-// A send's network fee arrives later as its own small "Sent" row. Fold it into the send it belongs to.
 var _FEE_ROW_MAX = 0.005;
 function _isTxHash(x){ return /^[0-9a-fA-F]{64}$/.test(x||''); }
 function _foldFeeRows(){
@@ -1586,7 +1577,6 @@ function _foldFeeRows(){
         if(k !== i && t && t.type === 'out' && t.asset === f.asset && t.txid === f.txid && t.amount >= _FEE_ROW_MAX && !t._feeFolded){ best = t; break; }
       }
     }
-    // Never fold a row that has its own txid.
     for(var j = 0; !_fHasHash && !best && j < txs.length; j++){
       var s = txs[j];
       if(j === i || !s || s.type !== 'out' || s.asset !== f.asset || s._feeFolded) continue;
@@ -1605,7 +1595,6 @@ function _foldFeeRows(){
   return changed;
 }
 
-// The names the coins had before Zephyr's V2 upgrade. Old payments still carry them.
 function _v2Name(a){ return ({ZEPH:'ZPH', ZEPHUSD:'ZSD', ZEPHRSV:'ZRS', ZYIELD:'ZYS'})[a] || a; }
 function normTx(t){
   if(!t || typeof t!=='object') return null;
@@ -1674,7 +1663,7 @@ function load(){
     if(!raw){ console.log('[BOOT] No saved data in localStorage'); return; }
     const d = JSON.parse(raw || '{}');
     if(d.wallet)    W.wallet = d.wallet;
-    if(W.wallet && W.wallet.made){ W.wallet._made = W.wallet.made; delete W.wallet.made; delete W.wallet.restoreHeight; }   // made offline, start block not known yet
+    if(W.wallet && W.wallet.made){ W.wallet._made = W.wallet.made; delete W.wallet.made; delete W.wallet.restoreHeight; }
     if(d.hasPinSet) W._hasPinSet = d.hasPinSet;
     if(d.nodeUrl)   W.nodeUrl = d.nodeUrl;
     if(W.nodeUrl)   W.nodeUrl = fixNodeUrl(W.nodeUrl);
@@ -1697,8 +1686,6 @@ function load(){
   _restoreTxBackup();
 }
 
-// The main process checks the unlock PIN too, with its own limiter the page can't reset,
-// and only a correct PIN opens the wallet-file key. 'ok' | 'wrong' | 'wiped' | 'error'.
 var _unlockSvcError = false;
 async function _nativeUnlock(pin){
   _unlockSvcError = false;
@@ -1716,7 +1703,6 @@ async function unlockWithPin(pin) {
     var nu = await _nativeUnlock(pin);
     if (nu === 'wiped') { _pinAttempts = Math.max(_pinAttempts, _WIPE_AT); return false; }
     if (nu === 'error') {
-      // Not a wrong PIN (Keychain or main process unavailable): give back the attempt the caller counted.
       _unlockSvcError = true;
       _pinAttempts = Math.max(0, _pinAttempts - 1);
       if (!_pinAttempts) _pinLockedUntil = 0;
@@ -1749,7 +1735,6 @@ async function unlockWithPin(pin) {
 
 function boot(){
   load();
-  // Quitting during the last allowed attempt must not avoid the wipe.
   if(_pinAttempts >= _WIPE_AT && W.wallet){
     console.warn('[BOOT] PIN attempt threshold reached ('+_pinAttempts+') — enforcing wipe');
     toast('Too many attempts — wallet wiped', 5000);
@@ -1819,7 +1804,7 @@ async function fetchPrices(){
   } catch(e){}
 
   var urls = [fixNodeUrl(W.nodeUrl || BUILTIN_NODES[0].url)];
-  // With the onion node chosen, never ask the others: they would see this computer's IP address.
+  // others would see the IP address
   if(!isOnionUrl(urls[0])) BUILTIN_NODES.forEach(function(n){ if(!n.tor && urls.indexOf(n.url) < 0) urls.push(n.url); });
   var maxMs = (window._torAll || isOnionUrl(urls[0])) ? 75000 : 15000;
   var lastErr = '';
@@ -1952,13 +1937,11 @@ function _askTip(){
   return _withTimeout(nativePost(fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443')+'/json_rpc', {jsonrpc:'2.0',id:'0',method:'get_info'})
     .then(function(j){ return (j&&j.result&&j.result.height)?j.result.height:0; }), 4000);
 }
-// Starting above the chain tip would find nothing. An unreachable node gives no answer, so the height is accepted.
 async function _heightTooHigh(h){
   if(!(h > 0)) return '';
   var tip = 0; try{ tip = await _askTip(); }catch(e){}
   return (tip > 0 && h > tip) ? 'That block does not exist yet — the chain is at block ' + tip.toLocaleString() : '';
 }
-// A wallet made while offline starts about a day before it was made, or payments from before the first connection are missed.
 function _startFromTip(tip){
   var w = W.wallet;
   if(w && w._made && w.restoreHeight === undefined) return Math.max(1, tip - Math.ceil((Date.now() - w._made) / 120000) - 720);
@@ -2078,7 +2061,7 @@ function sp(d){
 function spd(){if(spBuf.length>0){spBuf=spBuf.slice(0,-1);updDots('spindots','spd',spBuf);}}
 function _setupNoun(){ return _setupMode==='pass' ? 'passphrase' : 'PIN'; }
 async function finishPinSetup(secret, mode){
-  var made = curWallet;   // Back and "Create new wallet" replace curWallet while this waits
+  var made = curWallet;
   if(!made){ toast('❌ No wallet data — please start again', 4000); return; }
   showLoad('Saving your wallet...');
   try{
@@ -2103,7 +2086,6 @@ async function finishPinSetup(secret, mode){
       } catch(e){ console.warn('[PINCONFIRM] fetchTip failed:', e.message); }
     }
     console.log('[PINCONFIRM] final scanHeight='+_targetScanHeight);
-    // A setup cut short can leave an old PIN in the main process, which would then refuse the new one.
     if(!W.wallet){ _pepperCache = null; _kdfCache = {}; _zwPlugin().wipe().catch(function(){}); }
     try { await saveSecure(secret, made); }
     catch(e){ console.error('[PINCONFIRM] secure save failed'); toast('❌ Could not save your keys securely — please try again', 5000); return; }
@@ -2178,7 +2160,6 @@ async function doImportSeed(){
   }
 }
 
-// The attempt count and lock deadline survive restarts; only a correct PIN resets them.
 var _ATT_KEY  = 'zw_pin_attempts';
 var _LOCK_KEY = 'zw_pin_locked_until';
 var _WIPE_AT  = 10;
@@ -2231,7 +2212,7 @@ async function _persistLockout(){
     }catch(e){}
   }
 }
-// Count the attempt before checking it, so killing the app never gives a free guess.
+// count before checking
 async function _beginPinAttempt(){
   _pinAttempts++;
   var lockMs = _lockDelayFor(_pinAttempts);
@@ -2349,7 +2330,7 @@ function pp(d){
       if(ok){
         _locked = false;
         pinBuf=''; await _clearLockout();
-        if((window._lockSeq|0) !== _seq){ lockWallet(); return; }   // the app locked while the PIN was being checked
+        if((window._lockSeq|0) !== _seq){ lockWallet(); return; }
         if(localStorage.getItem(_SEND_ENROLLED) !== '1') _enrollSendPin(_entered, _entered);
         onPinUnlocked ? onPinUnlocked() : enterApp();
       } else {
@@ -2513,7 +2494,6 @@ function updBals(){
   try{ _prunePendSwaps().forEach(function(s){ pOut[s.f] = (pOut[s.f] || 0) + num(s.o); pIn[s.t] = (pIn[s.t] || 0) + num(s.i); }); }catch(e){}
   var lkZPH = Math.max(0, num(lk.ZPH) - num(pOut.ZPH)), lkZSD = Math.max(0, num(lk.ZSD) - num(pOut.ZSD)),
       lkZRS = Math.max(0, num(lk.ZRS) - num(pOut.ZRS)), lkZYS = Math.max(0, num(lk.ZYS) - num(pOut.ZYS));
-  // Each row shows everything owned. The part still unlocking, such as coins just combined, is next to the value.
   const own = {ZPH:num(b.ZPH)+lkZPH, ZSD:num(b.ZSD)+lkZSD, ZRS:num(b.ZRS)+lkZRS, ZYS:num(b.ZYS)+lkZYS};
   _totZeph = own.ZPH*num(p.ZPH) + own.ZSD*num(p.ZSD) + own.ZRS*num(p.ZRS) + own.ZYS*num(p.ZYS); _renderTotCard();
   ['ZPH','ZSD','ZRS','ZYS'].forEach(function(k){ setText('b-'+k.toLowerCase(), hide ? MASK : own[k].toFixed(6)); });
@@ -2666,7 +2646,7 @@ function updNodePage(){
 function fixNodeUrl(url) {
   if (!url) return 'https://node.lateo.dev:443';
   url = url.trim();
-  if (isBuiltinNode(url)) return url;          // built-in nodes keep the exact scheme they were verified with
+  if (isBuiltinNode(url)) return url;
   url = url.replace(/(:\d+):\d+$/, '$1');
   if (url.match(/^(https?:\/\/)?(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|localhost|127\.0\.0\.1)/)) {
     return url.startsWith('http') ? url : 'http://' + url;
@@ -2730,7 +2710,7 @@ async function failoverNode(){
   const nodes=getAllNodes();
   const httpsCands=[], httpCands=[];
   nodes.forEach(function(n,i){
-    if(n.tor) return;   // never switch to (or away through) Tor automatically
+    if(n.tor) return;
     if(n.url.indexOf('https://')===0) httpsCands.push({i:i,url:n.url});
     else if(n.alt && n.alt.indexOf('https://')===0) httpsCands.push({i:i,url:n.alt});
     if(n.url.indexOf('http://')===0) httpCands.push({i:i,url:n.url});
@@ -2751,7 +2731,7 @@ async function autoPickBestNode(){
   const nodes=getAllNodes(), pick=++_pickSeq;
   updSyncCard('sync','Pinging '+nodes.length+' nodes...',10);
   const results=await Promise.all(nodes.map(async(node,i)=>node.tor?{i,ok:false}:({i,...await pingNode(node.url)})));
-  if(pick!==_pickSeq) return;   // a node was picked by hand meanwhile
+  if(pick!==_pickSeq) return;
   const onlineHttps=results.filter(r=>r.ok && String(r.url||'').indexOf('https://')===0).sort((a,b)=>a.ms-b.ms);
   const onlineHttp=results.filter(r=>r.ok && String(r.url||'').indexOf('https://')!==0).sort((a,b)=>a.ms-b.ms);
   const online=onlineHttps.length>0 ? onlineHttps : onlineHttp;
@@ -2774,7 +2754,7 @@ async function autoPickBestNode(){
     toast('No nodes reachable',3000);
   }
 }
-var _pickSeq = 0;   // the latest node choice wins, whatever else restarts the sync meanwhile
+var _pickSeq = 0;
 async function selectAndSaveNode(url, idx) {
   if (isOnionUrl(url) && !_torNoteShown) { _torPending = {url:url, idx:idx}; openSheet('sh-tor'); return; }
   url = fixNodeUrl(url);
@@ -2806,7 +2786,7 @@ async function selectAndSaveNode(url, idx) {
     _connectedDaemonUrl = '';
     _daemonUnsynced = false;
     pauseSync().catch(function(){});
-    if(_walletOpen) _wCmd('setDaemon', {url:W.nodeUrl}).catch(function(){});   // also for background sync while locked
+    if(_walletOpen) _wCmd('setDaemon', {url:W.nodeUrl}).catch(function(){});
     await new Promise(function(r){ setTimeout(r, 300); });
     if(_myGen !== _syncGen || _locked) return;
     _syncAbort = false;
@@ -2842,7 +2822,7 @@ document.addEventListener('DOMContentLoaded',function(){
   updNodePage();
 });
 
-let _netState = 'sync', _netMsg = 'Connecting...', _netBlocks = '— / —';
+let _netState = 'sync', _netMsg = 'Connecting...';
 var _daemonUnsynced = false;
 var _syncCurN = 0, _syncTipN = 0;
 function setSyncBlocks(cur, tip){
@@ -2928,7 +2908,6 @@ async function daemonRpc(method, params) {
 }
 
 let _syncAbort = false;
-// A sync started before the last bump is stale and must not touch node choice, status or timers.
 var _syncGen = 0;
 var _activeSyncPromise = null;
 var _activeSyncGen = -1;
@@ -3006,7 +2985,6 @@ async function openFullWallet() {
     } else {
       console.log('[WORKER] Mnemonic check: present='+(!!W.wallet.mnemonic)+' words='+((W.wallet.mnemonic||'').trim().split(' ').length)+' pin='+(W.pin?'SET':'NULL'));
     }
-    // Locked meanwhile: without the seed this would store a view-only wallet that can't send.
     if(_locked || !W.wallet) throw new Error('Wallet is closed');
     var _cfg = {};
     if(W.wallet.mnemonic && W.wallet.mnemonic.trim().split(' ').length >= 25){
@@ -3064,19 +3042,16 @@ var _wSyncStartTot  = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
 function _wHandleBalancesChanged(d){
     var a1=d.a1, a2=d.a2, a3=d.a3;
     var totalBal = fromAtoms(a1 || 0);
-    // "0" is a real unlocked amount, so fall back to the total only when it is missing.
     var _hasU = (a2 !== undefined && a2 !== null && String(a2) !== '');
     var unlockedBal = fromAtoms(_hasU ? a2 : (a1||0));
     var newBal = unlockedBal;
     var key = null;
-    // V2 assets only: do NOT map V1 'ZEPH' into spendable V2 'ZPH'
+    // never map V1 'ZEPH' to V2 'ZPH'
     if(a3==='ZPH'||a3===0) key='ZPH';
     else if(a3==='ZSD'||a3===1) key='ZSD';
     else if(a3==='ZRS'||a3===2) key='ZRS';
     else if(a3==='ZYS'||a3===3) key='ZYS';
     if(!key) return;
-    // Measure from _wSyncStartBals, not W.balances, which is preloaded and would hide what was received.
-    // Use the total: change from your own send is in it at once, so it never shows as a receive.
     var delta = totalBal - (_wSyncStartTot[key]||0);
     _wSyncStartTot[key] = totalBal;
     _wSyncStartBals[key] = newBal;
@@ -3085,8 +3060,6 @@ function _wHandleBalancesChanged(d){
     W.lockedBals[key] = Math.max(0, totalBal - unlockedBal);
     var _txH = _wPendingH > 0 ? _wPendingH : (W.scanHeight > 0 ? W.scanHeight : 1);
     console.log('[CB] balancesChanged key='+key+' newBal='+newBal.toFixed(6)+' delta='+delta.toFixed(6)+' txH='+_txH);
-    // One send gives several events: inputs leaving and change returning. Add them up per transaction and asset,
-    // or change shows as income.
     var txKey = 'h'+_txH+'_'+key;
     _wTxNet[txKey] = (_wTxNet[txKey]||0) + delta;
     var net = _wTxNet[txKey];
@@ -3094,7 +3067,6 @@ function _wHandleBalancesChanged(d){
       return;
     }
     if(net < -0.000001){
-      // A send: confirm its row if it was made here, otherwise build one. This amount includes the fee.
       var _pend = (W.transactions||[]).filter(function(t){return t.type==='out'&&t.asset===key&&t.confirmed===false;});
       if(_pend.length){
         _pend[0].confirmed = true; if(!_pend[0].height) _pend[0].height=_txH;
@@ -3215,7 +3187,7 @@ function _startSyncWatchdog(){
 }
 
 async function doBlockchainSync(){
-  if(_locked || !W.wallet) return;   // a timer set before the lock; the main process syncs while locked
+  if(_locked || !W.wallet) return;
   _startSyncWatchdog();
   if(_syncing){
     if(_activeSyncGen === _syncGen){ console.log('[SYNC] Already running, skip'); return _activeSyncPromise; }
@@ -3300,7 +3272,6 @@ async function doBlockchainSync(){
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after sync'); return; }
 
           if(_syncAbort){
-            // Merge what was found before the abort, or payments seen mid-sync are lost.
             var _abortTxs = Object.values(_wSyncTxMap);
             console.log('[SYNC-W] Aborted — merging '+_abortTxs.length+' accumulated entries before bailing');
             if(_abortTxs.length > 0 && !_histFromWallet()){
@@ -3324,7 +3295,6 @@ async function doBlockchainSync(){
             if(callbackTxs.length > 0){
               var mergedMap = {};
               W.transactions.forEach(function(t){
-                // Pending rows get their own key, so sync results can't overwrite them.
                 var k;
                 if(t.confirmed === false && t.txid && (t.txid.indexOf('pending') === 0 || /^[0-9a-fA-F]{64}$/.test(t.txid))){
                   k = 'pending_'+t.txid+'_'+t.type+'_'+(t.asset||'ZPH');
@@ -3332,7 +3302,7 @@ async function doBlockchainSync(){
                 } else {
                   k = 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
                 }
-                if(mergedMap[k]) k += '_'+t.txid;   // two payments can share a block
+                if(mergedMap[k]) k += '_'+t.txid;
                 mergedMap[k] = t;
               });
               callbackTxs.forEach(function(t){
@@ -3369,7 +3339,6 @@ async function doBlockchainSync(){
           }
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after fillTxids'); return; }
 
-          // The wallet's own balances win over anything rebuilt from events.
           await _applyNativeBalances();
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after balances'); return; }
           if(W._chainBal){ Object.keys(W._chainBal).forEach(function(k){ W.balances[k] = W._chainBal[k]; }); }
@@ -3474,14 +3443,12 @@ function isValidZephyrAddress(a){
   return /^ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}$/.test(a);
 }
 
-// Handles pasted thousands separators, so "1,234.56" never becomes "1.23456".
 function cleanAmountStr(raw, maxDec){
   maxDec = (typeof maxDec === 'number' && maxDec >= 0) ? maxDec : 6;
   var s = String(raw || '').trim();
-  if(!s || /\de[+-]?\d/i.test(s)) return '';   // "1e-7" must not become 17
-  // A separator left at the end is not a thousands mark: "1.5," is 1.5, not 15.
+  if(!s || /\de[+-]?\d/i.test(s)) return '';
   s = s.replace(/^([^.,]*[.,]\d*)[.,][^\d]*$/, function(m, a){ return /[.,]\d{3}$/.test(a) ? m : a; });
-  s = s.replace(/(\d)\s*(?:[(=≈$€£]|[A-Za-z]{2}).*$/, '$1');   // "1.5 ZPH ($2.30)" is 1.5
+  s = s.replace(/(\d)\s*(?:[(=≈$€£]|[A-Za-z]{2}).*$/, '$1');
   if(/^\d{1,3}(\.\d{3}){2,}(,\d*)?$/.test(s)) s = s.replace(/\./g, '');
   var hasComma = s.indexOf(',') >= 0;
   var hasDot = s.indexOf('.') >= 0;
@@ -3500,7 +3467,6 @@ function cleanAmountStr(raw, maxDec){
   if(s[0] === '.') s = '0' + s;
   return s;
 }
-// A typed comma becomes a dot at once, so a second separator after three more digits shows it was a thousands one.
 function _typedAmt(el){
   var s = String(el.value || '');
   if(el._comma && /^[1-9]\d*\.\d{3}[.,]$/.test(s)){ el._comma = false; return s.replace('.', '').replace(/,$/, ''); }
@@ -3512,7 +3478,6 @@ function amtClean(el, maxDec){
   if(v !== el.value) el.value = v;
 }
 var _scBuf='', _scBusy=false;
-// The wallet signs without broadcasting, so the review shows the exact fee and the PIN sends exactly that.
 var _scPrep = null;
 var _scPrepGen = 0;
 var _sendMax = null;
@@ -3542,7 +3507,6 @@ function _spendFailMsg(raw, asset, opts){
 function _discardPrep(){
   try{ _wCmd('discardPrepared', {}).catch(function(){}); }catch(_){}
 }
-// A history rebuild copies the rows, so find a send's row by its ID too.
 function _optIndex(o){ return W.transactions.findIndex(function(t){ return t === o || t.txid === o.txid; }); }
 function _setOptHash(o, hash){
   if(!hash) return;
@@ -3557,7 +3521,7 @@ function _isUncertainRelayErr(e){
          m.includes('network') || m.includes('connection') || m.includes('reset') ||
          m.includes('eof') || m.includes('broken pipe') || m.includes('wallet engine');
 }
-// Check the wallet's history before restoring the balance: the send may have gone out, and a retry would pay twice.
+// it may be out: a retry would pay twice
 async function _verifyPostRelayError(err, optTx, asset, amt, prep){
   try{
     _nTxMeta = null;
@@ -3565,7 +3529,7 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     var list = (meta && meta.list) || [];
     for(var i = 0; i < list.length; i++){
       var w = list[i];
-      if(!w || !w.out || !w.hash || w.failed || w.out.self) continue;   // self: a combine, not this send
+      if(!w || !w.out || !w.hash || w.failed || w.out.self) continue;   // a combine, not this send
       var wAsset = w.out.asset === 'ZEPH' ? 'ZPH' : w.out.asset;
       if(wAsset !== asset) continue;
       var alreadyTracked = (W.transactions || []).some(function(t){ return t !== optTx && t.txid === w.hash; });
@@ -3579,7 +3543,6 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     }
   }catch(_){}
   if(_isUncertainRelayErr(err)) return { status: 'uncertain' };
-  // The wallet reports a lost reply and a refusal with the same words, and one of several transactions may already be out.
   if(/failed to commit/i.test(String((err && err.message) || err))) return { status: 'uncertain' };
   return { status: 'failed' };
 }
@@ -3695,13 +3658,11 @@ async function confirmSendAuth(submittedPin){
   }
   if(!ok){
     _scBuf=''; updDots('sc-dots','scd','');
-    // Wrong guesses here count toward the same lockout as the lock screen.
     var r=registerFailedAttempt();
     if(r==='wiped'){ closeSendConfirm(); return; }
     if(st) st.textContent = r==='locked' ? 'Wrong '+_authNoun()+' — locked '+_fmtWait(_pinLockedUntil-Date.now()) : 'Wrong '+_authNoun()+' — '+r+' attempts left';
     return;
   }
-  // The main process also refuses to broadcast without this.
   if(btn){ btn.disabled=true; btn.textContent='Authorizing...'; }
   _scBusy=true;
   var nat = await _nativeAuthorizeSend(pin);
@@ -3713,7 +3674,6 @@ async function confirmSendAuth(submittedPin){
     return;
   }
   if(!nat.ok){
-    // The PIN was right, so an error in the main process doesn't cost an attempt.
     if(nat.reason === 'unavailable' || nat.reason === 'error') await _clearLockout();
     _scBuf=''; updDots('sc-dots','scd','');
     if(st) st.textContent = nat.reason==='locked' ? 'Too many attempts — wait '+_fmtWait(nat.retryMs||30000) : 'Could not authorize this send — try again';
@@ -3724,7 +3684,6 @@ async function confirmSendAuth(submittedPin){
   closeSendConfirm(true);
   (_act || _executeSend)();
 }
-// The main process keeps its own PIN verifier, which the page can't write, and refuses relayPrepared without it.
 var _SEND_ENROLLED = 'zw_send_pin_enrolled';
 function _zwPlugin(){ return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ZephyrWallet; }
 async function _enrollSendPin(pin, oldPin){
@@ -3866,7 +3825,6 @@ async function _executeSend(){
   try{save();}catch(e){} try{updBals();}catch(e){} try{renderRecentTxs();}catch(e){console.warn('[RENDER] recent:',e.message);} try{renderAllTxs();}catch(e){console.warn('[RENDER] all:',e.message);}
   st.textContent='⏳ Sending '+amt.toFixed(6)+' '+sym+'...';
   st.style.color='var(--muted)';
-  // Hold off new syncs, but keep the wallet and node connected: building a transaction needs the node for decoys.
   _syncAbort = true;
   clearTimeout(_nextSyncTimer);
   var _relayAttempted = false;
@@ -3910,7 +3868,7 @@ async function _executeSend(){
       return;
     }
     if(_postCheck.status === 'uncertain'){
-      // Keep the pending row and deducted balance so a retry can't pay twice.
+      // a retry could pay twice
       _sendMax = null;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
       var _uMsg = _UNCERTAIN_MSG;
@@ -4010,9 +3968,6 @@ async function abSave(){
 }
 document.addEventListener('DOMContentLoaded', abSub);
 
-// Rows come from balance changes (no TX ID) and from the wallet's own list (with TX ID), so one payment can appear
-// twice. The wallet's list decides: drop a TX ID that doesn't match its asset and direction, keep one row per TX ID,
-// direction and asset, and drop rows without a TX ID that repeat one or only mirror your own send.
 function _histNeedsCheck(){
   var seen = {}, txs = W.transactions || [];
   for(var i = 0; i < txs.length; i++){
@@ -4023,7 +3978,6 @@ function _histNeedsCheck(){
   }
   return false;
 }
-// The wallet knows the exact fee and amount of each send; a row built from the balance change still includes the fee.
 function _applyNativeFees(cands){
   var byHash = {}, changed = 0;
   cands.forEach(function(c){ if(c.out) byHash[c.hash] = c; });
@@ -4077,7 +4031,6 @@ function _dedupeHistory(cands){
       });
       var realDeposit = cands.some(function(c){ return !c.out && inLeg(c, t); });
       if(echo && !realDeposit){ removed++; return false; }
-      // Change from a send or swap: an outgoing transaction of this asset is within 5 blocks and the wallet lists no such receive.
       var anyInLeg = cands.some(function(c){ return inLeg(c, t); });
       if(!anyInLeg && t.height){
         var nearOut = cands.some(function(c){ return c.out && c.out.asset === t.asset && c.h &&
@@ -4098,7 +4051,6 @@ function _dedupeHistory(cands){
   return removed + fixed;
 }
 
-// Take block times and balances from the wallet: asking the node for them would tell it which transactions are ours.
 function _withTimeout(pr, ms){
   return Promise.race([pr, new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')); }, ms); })]);
 }
@@ -4186,7 +4138,7 @@ async function toggleHistSrc(){
     try{ localStorage.removeItem(_HIST_SRC_KEY); }catch(e){}
     try{
       var bak = JSON.parse(localStorage.getItem(_HIST_LEGACY_KEY) || 'null');
-      if(Array.isArray(bak) && !(W.transactions || []).length) W.transactions = normTxList(bak);   // the current list is newer
+      if(Array.isArray(bak) && !(W.transactions || []).length) W.transactions = normTxList(bak);
       localStorage.removeItem(_HIST_LEGACY_KEY);
     }catch(e){}
     save(); try{ renderRecentTxs(); renderAllTxs(); }catch(e){}
@@ -4250,14 +4202,13 @@ function _buildWalletHistory(list, prevRows, nowSec){
       });
     }
   });
-  // Sends made in this app that the wallet doesn't list yet (seconds old) stay until it does.
   var known = {}, fresh;
   (prevRows || []).forEach(function(t){ if(t && t.txid) known[t.txid] = 1; });
   fresh = rows.filter(function(x){ return x.type === 'out' && !known[x.txid]; });
   (prevRows || []).forEach(function(t){
     if(!t || t.type !== 'out' || t.confirmed !== false) return;
     if(t.txid && seen[t.txid]) return;
-    if(!_isTxHash(t.txid)){   // no TX ID came back: the wallet's new record of the same amount is this send
+    if(!_isTxHash(t.txid)){
       var k = fresh.findIndex(function(x){ return x.asset === t.asset && Math.abs(x.amount - t.amount) <= 0.000002 && !(t.sentAt && x.height && x.height < t.sentAt); });
       if(k >= 0){ if(t.swapTo && !fresh[k].swapTo) fresh[k].swapTo = t.swapTo; fresh.splice(k, 1); return; }
     }
@@ -4345,7 +4296,6 @@ async function fetchTxsFromDaemon(){
   _applyNativeTimes(await _withTimeout(_nativeTxMeta(0), 10000));
 }
 
-// Drop stale 'pending' rows; never mark an unresolved one as confirmed.
 function _pruneOrphanedPending(txs, maxAgeSec){
   if(!Array.isArray(txs) || !txs.length) return { txs: txs || [], changed: false };
   var now = Math.floor(Date.now() / 1000);
@@ -4356,7 +4306,6 @@ function _pruneOrphanedPending(txs, maxAgeSec){
     var isPlaceholder = (t.confirmed === false && String(t.txid || '').indexOf('pending') === 0 && !_isTxHash(t.txid));
     if(!isPlaceholder) return true;
     var superseded = confirmedOut.some(function(c){
-      // An earlier send of the same amount is a different payment.
       if(t.sentAt && c.height && c.height < t.sentAt) return false;
       return c.asset === t.asset &&
              Math.abs((c.amount || 0) - (t.amount || 0)) <= 0.05 &&
@@ -4429,7 +4378,6 @@ async function syncNow(){
   doBlockchainSync().finally(stopSyncUI);
 }
 
-// The fee comes out of the same asset, so MAX must leave room for it.
 var _FEE_RESERVE = 0.02;
 function _lockedOf(a){ return (W.lockedBals && W.lockedBals[a]) || 0; }
 function _updSendAvail(){
@@ -4547,7 +4495,7 @@ function changeTxPage(dir) {
 }
 
 var _hMain = 'all', _hSub = null, _hBad = false;
-function _badCombine(t){ return t.kind === 'combine' && t.status === 'failed'; }   // nothing happened: only listed after "Show failed"
+function _badCombine(t){ return t.kind === 'combine' && t.status === 'failed'; }
 function histBad(){ _hBad = !_hBad; renderAllTxs(); }
 function _histTk(a){ return a === 'ZPH' ? 'ZPH' : a; }
 function _histItems(){
@@ -4576,7 +4524,7 @@ function _histItems(){
 }
 function getFilteredTxs() {
   var items = _histItems(), cmb = _hMain === 'type' && _hSub === 'combine';
-  items = items.filter(function(t){ return cmb ? t.kind === 'combine' && (_hBad || !_badCombine(t)) : t.kind !== 'combine'; });   // combines have their own list
+  items = items.filter(function(t){ return cmb ? t.kind === 'combine' && (_hBad || !_badCombine(t)) : t.kind !== 'combine'; });
   if(_hMain === 'swap') items = items.filter(function(t){ return t.kind === 'swap'; });
   else if(_hMain === 'type' && !cmb) items = items.filter(function(t){ return t.kind !== 'swap' && (!_hSub || t.type === _hSub); });
   else if(_hMain === 'asset' && _hSub) items = items.filter(function(t){
@@ -4710,7 +4658,7 @@ function toggleTxSort(){
     const sb=document.getElementById('hist-search-bar');const sbn=document.getElementById('hist-search-btn');
     if(sb) sb.style.display='none';if(sbn) sbn.style.borderColor='var(--border)';
     const inp=document.getElementById('hist-search-input');
-    if(inp && inp.value){ inp.value=''; _txPage=0; renderAllTxs(); }   // a hidden search must not keep filtering
+    if(inp && inp.value){ inp.value=''; _txPage=0; renderAllTxs(); }
   }
 }
 function setTxSort(order,btn){
@@ -4723,7 +4671,7 @@ function setTxSort(order,btn){
 const ASSET_COLOR = {ZPH:'#7C5CFC',ZSD:'#3EEDBF',ZRS:'#FF5370',ZYS:'#38BDF8'};
 const ASSET_BG = {ZPH:'rgba(124,92,252,0.18)',ZSD:'rgba(62,237,191,0.15)',ZRS:'rgba(255,83,112,0.15)',ZYS:'rgba(56,189,248,0.15)'};
 
-// Must be applied to everything from the node before innerHTML: a malicious node must not inject markup.
+// required for all node data in innerHTML
 function htmlEsc(s) {
   if (s == null) return '';
   return String(s)
@@ -4756,7 +4704,6 @@ function txRow(tx, expandable){
 
   const amtColor = isIn ? 'var(--green)' : 'var(--coral)';
   const amtStyle = failed ? 'color:'+amtColor+';opacity:0.7;text-decoration:line-through;' : 'color:'+amtColor+';';
-  // Money sent to this wallet itself: only the fee left.
   const own = !isIn && tx.self === true;
   const amtStr = _balHidden() ? (isIn?'+':'-')+'••••••' : own ? '-'+tx.fee.toFixed(6) : (tx.amount > 0 ? (isIn?'+':'-')+tx.amount.toFixed(6) : (isIn?'Received':'Sent'));
 
@@ -4863,7 +4810,7 @@ function seedPinKey(d){
 }
 async function _revealSeedAfterAuth(enteredPin){
   _seedRevealBuf='';
-  if(_locked || document.getElementById('page-seed-pin').classList.contains('hidden')) return;   // Back was pressed during the check
+  if(_locked || document.getElementById('page-seed-pin').classList.contains('hidden')) return;
   let mnemonic = (W.wallet&&W.wallet.mnemonic) || '';
   if(!mnemonic){ try{ mnemonic = await decryptMnemonic(enteredPin) || ''; }catch(e){} }
   if(_locked) return;
@@ -4879,7 +4826,6 @@ async function _revealSeedAfterAuth(enteredPin){
     toast('No seed phrase stored for this wallet.');
   }
 }
-// If any step fails the old PIN is written back, so a failed change can't lock you out.
 var _cpBuf='', _cpPhase=0, _cpOld='', _cpFirst='', _cpNewMode='pin6', _cpBusy=false;
 function cpUpdSub(){ var e=document.getElementById('cp-sub'); if(!e) return; e.textContent = _pinLen()+' digits · click to change'; }
 function cpOpen(){
@@ -4949,19 +4895,16 @@ async function cpApply(oldPin, newPin){
     var ok = await unlockWithPin(oldPin);
     if(!ok || !W.wallet || !W.wallet.mnemonic) throw new Error('Could not unlock your keys');
     await _zwPlugin().holdSecrets({pinMode: oldMode});
-    keep = Object.assign({}, W.wallet);   // a lock during the change empties W.wallet.mnemonic
+    keep = Object.assign({}, W.wallet);
     await saveSecure(newPin, keep);
     await SecStore.set('zw_pin_mode', newMode);
     localStorage.setItem('zw_pin_mode', newMode);
-    // The new PIN must open the same seed before the change counts as done.
     var back = (await verifyPin(newPin)) ? await decryptMnemonic(newPin) : null;
     if(!back || back !== keep.mnemonic) throw new Error('Check failed');
     if(!_locked) W.pin = newPin;
     _clearLockout();
     if(!(await _enrollSendPin(newPin, oldPin))){
       try{ localStorage.removeItem(_SEND_ENROLLED); }catch(e){}
-      // The wallet-file key is wrapped by the same native call; the PIN change must not
-      // leave the page and the wallet file on different PINs.
       throw new Error('Native re-wrap failed');
     }
     _cpOld=''; _cpFirst=''; _cpBuf=''; _cpPhase=0;
@@ -4972,7 +4915,7 @@ async function cpApply(oldPin, newPin){
     _cpBuf=''; _cpFirst=''; _cpPhase=0; _cpOld=''; cpUpdSub(); navTo('settings');
     toast('❌ Not changed — your old '+_authNoun()+' still works', 5000);
   }
-  if(_locked){ window._lockSeq = (window._lockSeq|0) + 1; lockWallet(); }   // locked meanwhile: undo the unlock above
+  if(_locked){ window._lockSeq = (window._lockSeq|0) + 1; lockWallet(); }
 }
 
 function seedPinDel(){if(_seedRevealBuf.length>0){_seedRevealBuf=_seedRevealBuf.slice(0,-1);updDots('seed-pin-dots','seed-pd',_seedRevealBuf);}}
@@ -5002,14 +4945,12 @@ async function doRescan(fromZero){
   console.log('[RESCAN] requested from block ' + h + ' (typed "' + (inp ? inp.value : '') + '", fromZero=' + !!fromZero
     + ', wallet start ' + ((W.wallet && W.wallet.restoreHeight) || 0) + ', histFromWallet=' + _histFromWallet() + ', walletOpen=' + !!_walletOpen + ')');
   if(_cmbRun){ toast('Your coins are being combined. Press Stop on the Swap page first, then rescan.', 5000); return; }
-  // Keeps the stored wallet and needs no seed.
   var _P = (typeof _zwPlugin === 'function') ? _zwPlugin() : null;
   if(_histFromWallet() && _walletOpen && _P && typeof _P.rescanWallet === 'function'){
     if(await _nativeRescan(h, label)) return;
     console.warn('[RESCAN] native rescan failed — falling back to rebuilding from the seed');
   }
 
-  // The stored wallet has to be removed and rebuilt from the seed, which is in memory only while unlocked.
   var _canRebuild = false;
   try{ _canRebuild = !!(window.Android && Android.clearWalletCache); }catch(e){}
   if(_canRebuild){
@@ -5084,20 +5025,16 @@ async function _nativeRescan(h, label){
   var panel = document.getElementById('rescan-panel'); if(panel) panel.style.display = 'none';
   navTo('home');
   var _nd = document.getElementById('netdot'); if(_nd) _nd.className = 'nd nsync';
-  // Move the app's own sync position back too, or Refresh carries on from the old tip.
   W.scanHeight = h;
-  // Saved now: a lock or quit during the rescan must not leave the later start block.
   if(W.wallet && h < W.wallet.restoreHeight) W.wallet.restoreHeight = h;
   if(h === 0){
     window._intentionalRescan = true;
-    // Kept across a restart: otherwise a rescan cut short at block 0 would resume from the chain tip and skip everything.
     try{ localStorage.setItem('zw_full_rescan_pending','1'); }catch(e){}
   }
   try{ save(); }catch(e){}
   _netState = 'sync'; _netMsg = 'Rescanning...'; setSyncBlocks(h, 0); updatePillText();
   console.log('[RESCAN] native rescan starting at block ' + h);
   var ok = false, refreshed = false;
-  // The rescan reports no progress, but a Refresh right after it starts does, and carries on from the chosen block.
   _rescanRefreshTimer = setTimeout(function(){
     if(gen !== _rescanGen || _locked) return;
     refreshed = true;
@@ -5122,7 +5059,7 @@ async function _nativeRescan(h, label){
     console.warn('[RESCAN] native rescan error:', e && e.message);
     if(_locked) return true;
     var why = /(Not connected to a node|The node is still syncing)\. Nothing was changed.*/.exec((e && e.message) || '');
-    if(why){   // the engine refused before touching the wallet, so there is nothing to rebuild
+    if(why){
       if(W.scanHeight === h) W.scanHeight = prevScan;
       window._intentionalRescan = prevIntent;
       try{ if(prevPending === null) localStorage.removeItem('zw_full_rescan_pending'); }catch(_){}
@@ -5131,7 +5068,7 @@ async function _nativeRescan(h, label){
       return true;
     }
   }finally{
-    if(gen !== _rescanGen) return true;           // only the newest rescan resumes syncing
+    if(gen !== _rescanGen) return true;
     _rescanBusy = false;
     if(!_locked){
       _syncAbort = false;
@@ -5155,7 +5092,6 @@ async function doWipe(opts){
   document.querySelectorAll('.so.open').forEach(function(el){ el.classList.remove('open'); });
   _abTarget = null;
   _clearSeedDom();
-  // Stop syncs and rescans first, so engine callbacks can't write back to cleared state.
   _syncGen++;
   _rescanGen++; _rescanBusy = false; clearTimeout(_rescanRefreshTimer);
   _syncAbort = true; _syncing = false; _activeSyncPromise = null; _syncFailCount = 0;
@@ -5184,7 +5120,6 @@ async function doWipe(opts){
   _nTxMeta = null; _nTxMetaAt = 0; _expandedTxids = {};
   _cpBuf = ''; _cpOld = ''; _cpFirst = ''; _cpPhase = 0; _cpBusy = false;
   _clearTypedSecrets();
-  // Block heights of the deleted wallet must not be offered for the next one.
   ['rescan-height','imp-restore-height'].forEach(function(id){ var e = document.getElementById(id); if(e) e.value = ''; });
   selectSyncOpt(0, document.getElementById('sync-opt-0'));
   document.getElementById('rescan-panel').style.display = 'none';
@@ -5265,7 +5200,7 @@ function lockWallet(){
   _pepperCache = null;
   if(_seedClipTimer){ clearTimeout(_seedClipTimer); _seedClipTimer = null; try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('').catch(function(){}); }catch(e){} }
   pinBuf = ''; _seedRevealBuf = '';
-  // Don't reset the attempt counter here: hiding the app must never give fresh guesses.
+  // don't reset the attempt counter
   goPage('page-pin');
   initPinLockUI();
 }
@@ -5298,7 +5233,6 @@ function onAppBackground(){
 }
 
 function onAppForeground(){
-  // Check the elapsed time before clearing the timer: timers slow down in the background.
   var elapsed = _bgTime ? (Date.now() - _bgTime) : 0;
   var threshold = 5000;
   var shouldLock = !!(_bgTime && elapsed >= threshold);
@@ -5333,7 +5267,6 @@ var SW_ASSETS = {
   ZRS:{name:'Zephyr Reserve Share', tk:'ZRS'}, ZYS:{name:'Zephyr Yield Share', tk:'ZYS'}
 };
 var SW_ORDER = ['ZPH','ZSD','ZRS','ZYS'];
-// Only these 6 directed conversion pairs are valid in Zephyr Protocol (all others fail with "not a valid tx type").
 var SW_VALID_PAIRS = {
   ZPH: ['ZSD', 'ZRS'],
   ZSD: ['ZPH', 'ZYS'],
@@ -5367,7 +5300,6 @@ function _swIco(a){
 }
 function _swShort(addr){ addr = String(addr || ''); return addr.length > 12 ? addr.slice(0,4) + '....' + addr.slice(-4) : addr; }
 function _swFmt(v){ v = Number(v) || 0; var s = v.toFixed(6).replace(/0+$/,''); var d = s.split('.')[1] || ''; return d.length < 2 ? v.toFixed(2) : s; }
-// Zephyr converts at the worse of the spot and 24 h average rate, so 'used' is the lower of the two. ZYS has no average.
 function _swRates(from, to){
   from = from || swFrom; to = to || swTo;
   var R = W.rates || {}, sp = 0, ma = 0;
@@ -5522,7 +5454,6 @@ function swMax(){
 }
 async function swPreview(){
   if(_swBusy || _sending || _locked) return;
-  // The menus still work during the checks below, so keep the pair and address the amount was entered for.
   var from = swFrom, to = swTo, src = swSrc;
   var f = SW_ASSETS[from], t = SW_ASSETS[to];
   var amtRaw = (document.getElementById('sw-amt').value || '').trim();
@@ -5590,7 +5521,6 @@ async function swPreview(){
     var pr = await _scPrepare(cfgObj, false);
     if(!pr || _swPending !== q) return;
     q.prep = pr;
-    // Use the wallet's figure only if it is within 10% of the estimate.
     var _mintN = (pr.minted != null && pr.minted > 0n) ? fromAtoms(pr.minted.toString()) : 0;
     if(_mintN > 0 && q.est > 0 && Math.abs(_mintN - q.est) / q.est <= 0.10){
       setText('sc-amt', q.amt.toFixed(4) + ' ' + f.tk + '  →  ' + _atomsFmt(pr.minted) + ' ' + t.tk);
@@ -5606,21 +5536,14 @@ async function swPreview(){
     _scSetStatus('❌ '+_spendFailMsg(e && e.message, q.from, {swap:true, src:q.src}), 'var(--coral)');
   }
 }
-// Combine Coins: joins many small coins of one asset into a few big ones at this wallet's own address. A swap has to fit
-// in ONE transaction, which holds about 144 coins, and wallets paid in many small amounts (mining pools) hit that limit.
-// It is confirmed once. The main process (combine.js) then sends batch after batch, also while the app is locked, and
-// reports with 'combine' events.
 var _cmbPending = null, _cmbRun = null, _COMBINE_KEY = 'zw_combines';
-// Each combine is remembered, so History shows it as one row: {id, h:[tx ids], n:coins, m:amount}. The refused tries of
-// a run never become transactions, so they are kept as {id, x:1, a:asset, t:time}.
 function _combineList(){ try{ var a = JSON.parse(localStorage.getItem(_COMBINE_KEY) || '[]'); return Array.isArray(a) ? a.filter(function(g){ return g && (g.x || Array.isArray(g.h)); }) : []; }catch(e){ return []; } }
 function _combineSet(g){ try{ localStorage.setItem(_COMBINE_KEY, JSON.stringify(_combineList().filter(function(o){ return o.id !== g.id; }).concat([g]).slice(-100))); }catch(e){} }
 function _combineIndex(){ var m = {}; _combineList().forEach(function(g){ (g.h || []).forEach(function(h){ m[h] = g; }); }); return m; }
-// One history item for all transactions of a combine that the wallet lists.
 function _combineItem(g, rows){
   if(g.x) return {kind:'combine', type:'out', asset:_v2Name(g.a), coins:0, ids:[], key:String(g.id).replace(/[^a-zA-Z0-9]/g, ''), amount:0, fee:0, txid:'', height:0, timestamp:Number(g.t) || 0, status:'failed'};
   var failed = rows.filter(function(t){ return t.failed; }).length;
-  var ok = failed && failed < rows.length ? rows.filter(function(t){ return !t.failed; }) : rows;   // failed ones moved nothing
+  var ok = failed && failed < rows.length ? rows.filter(function(t){ return !t.failed; }) : rows;
   return {kind:'combine', type:'out', asset:rows[0].asset, coins:Number(g.n) || 0, ids:rows.map(function(t){ return String(t.txid); }),
           amount:Number(g.m) || 0, fee:ok.reduce(function(a,t){ return a + (Number(t.fee) || 0); }, 0),
           txid:rows.map(function(t){ return t.txid; }).join(' '), height:Math.max.apply(null, rows.map(function(t){ return Number(t.height) || 0; })),
@@ -5681,7 +5604,7 @@ async function swCombine(){
   try{
     var pr = await _scPrepare(null, true, asset);
     if(!pr || _cmbPending !== q) return;
-    if(pr.inputs < 2){                                // nothing would get bigger: don't spend a fee on it
+    if(pr.inputs < 2){
       closeSendConfirm(false);
       _swStatus('✅ Your ' + tk + ' is already combined. Nothing to do.', 'var(--green)');
       return;
@@ -5725,16 +5648,14 @@ function _combineShow(){
   _swStatus(c.stopping ? '⏳ Finishing this batch, then stopping…'
     : '⏳ Combining ' + SW_ASSETS[c.asset].tk + ': batch ' + Math.min(c.sent + 1, c.batches) + ' of ' + (c.batches > 1 ? 'about ' : '') + c.batches + ' · ' + c.joined.toLocaleString() + ' coins done. You can lock or hide the app, it keeps going.');
 }
-// From the main process after each batch, and once at the end. Every event carries the whole run, so a missed one doesn't matter.
 function _onCombine(d){
   if(!SW_ASSETS[d.asset]) return;
   var tk = SW_ASSETS[d.asset].tk, hashes = d.hashes || [], now = Math.floor(Date.now()/1000);
   console.log('[COMBINE] ' + d.state + ' batch ' + d.sent + '/' + d.batches + ' coins ' + d.joined + (d.message ? ' · ' + d.message : ''));
   var c = _cmbRun && _cmbRun.id === d.id ? _cmbRun : (_cmbRun = {id:d.id, asset:d.asset, fees:0});
   c.sent = d.sent; c.batches = d.batches; c.joined = d.joined; c.coins = d.coins;
-  if(d.refusals > 0) _combineSet({id:d.id + 'x', x:1, a:d.asset, t:now});          // one "Failed combine" row
+  if(d.refusals > 0) _combineSet({id:d.id + 'x', x:1, a:d.asset, t:now});
   if(hashes.length || d.unsure) _combineSet({id:d.id, h:hashes.concat(d.unsure || []), n:d.joined, m:fromAtoms(d.amount || '0')});
-  // A row until the wallet lists it itself. Only the fee leaves the wallet.
   var fee = fromAtoms(d.fees || '0'), have = {}; (W.transactions || []).forEach(function(t){ if(t) have[t.txid] = 1; });
   if(d.state === 'batch') hashes.forEach(function(h, i){
     if(!have[h]) W.transactions.unshift({type:'out', self:true, asset:d.asset, amount:0, fee:i === hashes.length - 1 ? fee - c.fees : 0, _feeExact:true, timestamp:now, txid:h, confirmed:false, sentAt:W.scanHeight || 0});
@@ -5805,7 +5726,7 @@ async function _executeSwap(){
     if(!txs.length) throw new Error('The wallet returned no transaction, nothing was converted');
     var hash = (txs[0] && (txs[0].hash || txs[0].txid || txs[0].id)) || '';
     _setOptHash(_optTx, hash);
-    if(q.own) _addPendSwap(hash, q.from, q.to, q.amt + _feeN, q.est);   // only when the coins come back to this wallet
+    if(q.own) _addPendSwap(hash, q.from, q.to, q.amt + _feeN, q.est);
     var fa = document.getElementById('sw-amt'), ta = document.getElementById('sw-to-amt'), ad = document.getElementById('sw-addr');
     if(fa) fa.value = ''; if(ta) ta.value = ''; if(ad) ad.value = '';
     _swStatus('✅ Swap submitted. ' + t.tk + ' arrives after the next block and unlocks in about 20 minutes.', 'var(--green)');
@@ -5827,7 +5748,7 @@ async function _executeSwap(){
       return;
     }
     if(_postCheck.status === 'uncertain'){
-      // Keep the pending row and deducted balance so a retry can't pay twice.
+      // a retry could pay twice
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
       var _uMsg = _UNCERTAIN_MSG;
       _swStatus('⚠️ ' + _uMsg, 'var(--yellow)');

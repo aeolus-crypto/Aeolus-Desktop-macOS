@@ -1,9 +1,4 @@
 'use strict';
-//   'all'    Tor's SOCKS port when Tor is ON; otherwise a dead proxy (127.0.0.1:9, a privileged
-//            port no ordinary program can take over), so nothing leaves directly while Tor starts
-//            or after it drops. Chromium hands socks5 host names to the proxy (remote DNS).
-//   'onion'  Tor's SOCKS port whenever Tor is ON (it runs for the onion node), else direct.
-//   'off'    direct.
 
 const DEAD = { proxyRules: 'socks5://127.0.0.1:9', proxyBypassRules: '<-loopback>' };
 
@@ -16,7 +11,7 @@ function proxyPlan(mode, torStatus, socksPort) {
   return { ...DEAD };
 }
 
-/** The Tor choice. Until the settings can be read it is 'all', so a read error never sends traffic out directly. */
+/* never direct on a read error */
 function torModeReader(settings) {
   let last = null;
   const mode = () => {

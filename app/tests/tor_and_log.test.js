@@ -158,7 +158,7 @@ test('a stop that the engine missed is repeated, and a queued node change uses t
   const used = [];
   e.call = async (m, p) => {
     if (m === 'sync') return new Promise((r) => { endSync = () => r({ fetched: 0 }); });
-    if (m === 'stop_syncing' && ++stops === 2) endSync();   // the first one comes too early
+    if (m === 'stop_syncing' && ++stops === 2) endSync();
     if (m === 'set_daemon') used.push(p.uri);
     return {};
   };

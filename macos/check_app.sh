@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Opens a finished DMG, checks the app inside and starts it for half a minute.
-# Usage: macos/check_app.sh <file.dmg>
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 DMG="${1:?usage: $0 file.dmg}"

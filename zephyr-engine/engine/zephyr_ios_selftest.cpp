@@ -1,6 +1,3 @@
-// Known-answer self-test of the core's slow hash (CryptoNight), which the wallet uses to turn its
-// password into the keys-file and cache keys. A build whose slow hash gives wrong or unstable
-// answers cannot reopen its own wallets, so the app runs this before it opens one.
 #include <cstdio>
 #include <string>
 #include <thread>

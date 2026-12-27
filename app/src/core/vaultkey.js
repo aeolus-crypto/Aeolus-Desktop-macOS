@@ -1,7 +1,4 @@
 'use strict';
-// The wallet-file password is stored only wrapped with the PIN or passphrase, inside the sealed vault, so
-// opening it needs the Keychain and the secret. Someone with the Keychain data can still try every 6-digit PIN
-// offline; only a passphrase makes that impractical.
 
 const crypto = require('crypto');
 
@@ -48,7 +45,7 @@ function unwrap(secret, rec) {
   } finally { if (k) k.fill(0); }
 }
 
-// Tries are counted before the check, so killing the app never gives a free guess.
+// count before checking
 const WIPE_AT = 10;
 const SCHEDULE = { 5: 30_000, 6: 120_000, 7: 600_000, 8: 3_600_000, 9: 21_600_000 };
 

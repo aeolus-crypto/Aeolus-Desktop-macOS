@@ -1,5 +1,5 @@
 'use strict';
-// The only nodes the app talks to. Keep in sync with BUILTIN_NODES in www/index.html.
+// Keep in sync with BUILTIN_NODES in www/index.html.
 
 const ONION = 'aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd.onion';
 
@@ -19,16 +19,12 @@ const TLS_PORTS = {
 
 const ONION_PORTS = new Set([17767]);
 
-// 'ca': a valid certificate for the host name, nothing else, so a first connection can't be intercepted.
-// 'ca-or-pin': also a shipped or remembered key. main.js turns autoTrust on, so those nodes connect without approval.
 const TRUST = {
   'node.lateo.dev': 'ca',
   'remote-node.zephyrprotocol.com': 'ca-or-pin',
   'nodes.hashvault.pro': 'ca-or-pin',
 };
 
-// Shipped keys for nodes with self-signed certificates: 'host:tlsPort' -> [SHA-256 of the
-// SubjectPublicKeyInfo (DER), base64].
 const PINS = {
   'remote-node.zephyrprotocol.com:17767': [],
   'nodes.hashvault.pro:17767': [],

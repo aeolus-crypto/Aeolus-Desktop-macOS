@@ -7,7 +7,6 @@
   var ADDR_RE = /ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}/g;
   var ADDR_ONE = /^ZEPH[1-9A-HJ-NP-Za-km-z]{86,116}$/;
   var SEED_RE = /\b(?:[a-z]{3,12}[ \t,]+){11,}[a-z]{3,12}\b/gi;
-  // key=value, key: value and JSON ("key":"value"); the key may carry a prefix (unlocked_balance, W.pin)
   var SECRET_KV = /([A-Za-z_.]*?(?:pin|pass(?:word|phrase)?|seed|mnemonic|words|view_?key|spend_?key|secret|private_?key))(["']?)\s*[=:]\s*("[^"]*"|'[^']*'|[^\s,;)\]}]+)/gi;
   var AMOUNT_KV = /([A-Za-z_]*?(?:amount|amt|bal|balance|balances|newBal|delta|net|fee|value|total))(["']?)\s*[=:]\s*["']?-?[0-9]+(?:[.,][0-9]+)*(?:[eE][+-]?[0-9]+)?["']?/gi;
   var AMOUNT_TXT = /-?\b[0-9][0-9,]*(?:\.[0-9]+)?\s*(ZPH|ZSD|ZRS|ZYS|ZEPH)\b/g;

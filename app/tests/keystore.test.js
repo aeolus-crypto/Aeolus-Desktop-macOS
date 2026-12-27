@@ -13,8 +13,6 @@ const fakePlatform = { seal: (b) => Buffer.from(b).map((x) => x ^ 0x5a), unseal:
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-ks-'));
 const PIN = '258147', NEW_PIN = '369258';
 
-// A stand-in engine: the "keys file" is the password it was saved with, so opening with any other
-// password fails, as the real core does.
 class FakeEngine extends EventEmitter {
   constructor() { super(); this.passwords = []; this.wallet = null; }
   async call(m, p = {}) {
@@ -267,7 +265,7 @@ test('a PIN change cut short goes back to the old PIN everywhere', async () => {
   web.update({ zw_pin_hash: 'old', zw_enc_mnemonic: 'old' });
   w.holdSecrets('pin');
   web.update({ zw_pin_hash: 'new', zw_enc_mnemonic: 'new', zw_pin_mode: 'pin8' });
-  assert.ok(w.auth.enroll(NEW_PIN, PIN).ok);   // killed before the wallet key was wrapped again
+  assert.ok(w.auth.enroll(NEW_PIN, PIN).ok);
 
   const b = make(dir);
   b.w.restoreHeld();
@@ -384,7 +382,7 @@ test('a key file the Keychain can no longer open is reported, and a reset makes 
   lost = true;
   assert.equal(s.unreadable, true);
   backend = 'weak';
-  assert.equal(s.unreadable, false);   // the Keychain itself is unavailable: nothing is known to be lost
+  assert.equal(s.unreadable, false);
   backend = 'keychain';
   web.clear(); s.reset(); lost = false;
   web.set('b', '2');
@@ -392,7 +390,6 @@ test('a key file the Keychain can no longer open is reported, and a reset makes 
   assert.equal(web.get('a'), null);
 });
 
-// Like the real core: a stop is forgotten until the scan has started reading blocks.
 function slowScan(engine, method, connectMs, scanMs) {
   const call = engine.call;
   let running = false, end = null;

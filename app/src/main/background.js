@@ -4,8 +4,8 @@ const crypto = require('crypto');
 
 const SYNC_EVERY = 60_000;
 const SYNC_BACKOFF_MAX = 10 * 60_000;
-const QUIET_SPAN = 720;             // a sync that starts > ~1 day (720 blocks × 2 min) behind is a catch-up
-const ALERT_DEBOUNCE = 4_000;       // collect outputs this long, so change outputs can be matched to spends
+const QUIET_SPAN = 720;
+const ALERT_DEBOUNCE = 4_000;
 const SEEN_MAX = 2_000;
 
 class BackgroundSync {
@@ -41,8 +41,6 @@ class BackgroundSync {
     this.busy = true;
     let next = SYNC_EVERY;
     try {
-      // Never opens a wallet itself: the page opens it after the PIN. Closed (engine restarted,
-      // wallet wiped): wait for the next unlock.
       if (!this.wallet.open) { this._set({ state: 'waiting' }); return; }
       this._set({ state: 'syncing' });
       const r = await this.wallet.sync();
@@ -97,7 +95,6 @@ class PaymentAlerts {
     return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(sec), Buffer.alloc(0), 'aeolus alerts v1', 32));
   }
 
-  /** What is stored for a txid: HMAC under the session key, never the txid itself. */
   _id(txid) {
     return this._key ? crypto.createHmac('sha256', this._key).update(txid).digest('hex').slice(0, 32) : 'mem:' + txid;
   }
@@ -135,7 +132,6 @@ class PaymentAlerts {
     this.timer = setTimeout(() => this.flush(), this.debounce);
   }
 
-  /** Our own broadcast: its change must never show as "Payment received", even after a restart. */
   markOwn(txids) {
     this._load();
     for (const t of txids || []) if (typeof t === 'string' && t) { this._own.add(this._id(t)); this.pending.delete(t); }

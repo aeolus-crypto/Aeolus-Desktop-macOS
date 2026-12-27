@@ -1,11 +1,10 @@
 'use strict';
-// The gateway's ports have no login of their own, so each connection must come from the app or the engine.
-// Anything else (another program, a web page hitting 127.0.0.1) is refused, also when lsof can't answer.
+// only the app and the engine may connect
 
 const { execFile } = require('child_process');
 
 const LSOF = '/usr/sbin/lsof';
-const WAITS = [0, 50, 150, 400];   // a new connection can be accepted a moment before lsof lists its client
+const WAITS = [0, 50, 150, 400];
 
 const link = (from, to) => 'n127.0.0.1:' + from + '->127.0.0.1:' + to;
 
@@ -22,17 +21,13 @@ function listSockets(pids, clientPort) {
   return new Promise((resolve, reject) => {
     execFile(LSOF, ['-nP', '-a', '-p', pids.join(','), '-iTCP:' + clientPort, '-Fpn'],
       { timeout: 3000, maxBuffer: 1024 * 1024, env: { LANG: 'C' } }, (err, out) => {
-        // lsof exits 1 when one of the pids has no match, so a plain exit status is no failure
+        // lsof exits 1 when one pid has no match
         if (err && !out && typeof err.code !== 'number') reject(new Error(err.killed ? 'timed out' : String(err.code || err.signal)));
         else resolve(out);
       });
   });
 }
 
-/**
- * True when one of getPids() holds the other end of sock. Throws when lsof doesn't even list our own end:
- * then it isn't working on this Mac, which must not look like another program connecting.
- */
 async function peerAllowed(sock, getPids, { list = listSockets, waits = WAITS } = {}) {
   if (sock.remoteAddress !== '127.0.0.1') return false;
   const client = sock.remotePort, server = sock.localPort;

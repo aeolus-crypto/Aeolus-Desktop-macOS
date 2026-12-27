@@ -19,7 +19,7 @@ namespace {
 
 const char* const V2_ASSETS[] = {"ZPH", "ZSD", "ZRS", "ZYS"};
 
-// What wallet2 fits into one transaction (TX_WEIGHT_TARGET); more would be split into several.
+// more would be split into several transactions
 const int MAX_COMBINE = 144;
 
 using Writer = rapidjson::Writer<rapidjson::StringBuffer>;
@@ -80,7 +80,6 @@ uint64_t parse_amount(const rapidjson::Value& v) {
   throw std::runtime_error("Bad amount");
 }
 
-// True for a transaction that pays only this wallet, in the asset it spends: a combine, or a send to yourself.
 bool pays_self(monero_wallet_full* x, const monero_outgoing_transfer& og) {
   if (og.m_destinations.empty()) return og.m_amount && *og.m_amount == 0;
   for (const auto& d : og.m_destinations) {
@@ -291,7 +290,7 @@ char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, 
     w->prepared.clear();
     if (x->is_view_only()) throw std::runtime_error("Wallet is view-only \xE2\x80\x94 unlock with your PIN and try again");
     rapidjson::Document in;
-    in.Parse<rapidjson::kParseIterativeFlag>(page_json ? page_json : "");   // no recursion: deep nesting can't overflow the stack
+    in.Parse<rapidjson::kParseIterativeFlag>(page_json ? page_json : "");
     if (in.HasParseError() || !in.IsObject()) throw std::runtime_error("Bad transaction config");
 
     const rapidjson::Value& ds = member(in, "destinations");
@@ -308,7 +307,7 @@ char* zios_wallet_prepare_txs(zios_wallet* w, const char* page_json, int sweep, 
       if (ds.Size() != 1) throw std::runtime_error("MAX sends to one address");
     }
 
-    // Rebuild the config from known fields only; never relay.
+    // known fields only, never relay
     rapidjson::StringBuffer cb;
     Writer c(cb);
     c.StartObject();
@@ -424,7 +423,7 @@ char* zios_wallet_prepare_combine(zios_wallet* w, const char* asset, int max_coi
     size_t left = 0;
     std::vector<std::shared_ptr<monero_tx_wallet>> txs = x->combine_coins(src, static_cast<size_t>(max_coins), limit, left);
     if (txs.empty()) throw std::runtime_error("Nothing to combine");
-    // Several could be half sent when the node refuses one of them.
+    // several could be half sent
     if (txs.size() != 1) throw std::runtime_error("The wallet built more than one transaction");
 
     uint64_t fee = 0, amount = 0, inputs = 0;
@@ -493,7 +492,6 @@ void zios_wallet_discard_prepared(zios_wallet* w) {
 char* zios_wallet_rescan(zios_wallet* w, uint64_t height, char** err) {
   return guarded(err, static_cast<char*>(nullptr), [&]() -> char* {
     monero_wallet_full* x = need(w);
-    // The core silently skips the scan in both cases, but the restore height would already be changed.
     if (!x->is_connected_to_daemon()) throw std::runtime_error("Not connected to a node. Nothing was changed, try again when connected");
     if (!x->is_daemon_synced()) throw std::runtime_error("The node is still syncing. Nothing was changed, try again later");
     w->prepared.clear();

@@ -47,7 +47,7 @@ def main():
         if re.search(r"\son[a-z]+\s*=\s*'", part):
             fail("single-quoted inline handler: not supported")
 
-    handlers = []   # (id, code)
+    handlers = []
 
     def rewrite_tag(m):
         tag = m.group(0)

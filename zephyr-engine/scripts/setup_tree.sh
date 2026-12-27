@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Fetches the pinned upstream sources into work/ and applies the patches: patches/backports/ (security
-# fixes, only with ZIOS_BACKPORTS=1), then patches/ios/ (build fixes, always).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 . ./pins.env
 
-fetch_pinned() {  # <dir> <url> <sha>
+fetch_pinned() {
   local DIR="$1" URL="$2" SHA="$3"
   if [ ! -d "$DIR/.git" ]; then
     git init -q "$DIR"
@@ -15,7 +13,6 @@ fetch_pinned() {  # <dir> <url> <sha>
   if [ "$(git -C "$DIR" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$SHA" ]; then
     git -C "$DIR" fetch -q --depth 1 origin "$SHA"
   fi
-  # Also drops patches from an earlier run: they overlap, so they only apply to clean sources.
   git -C "$DIR" checkout -q --force "$SHA"
   git -C "$DIR" clean -fdq
   [ "$(git -C "$DIR" rev-parse HEAD)" = "$SHA" ] || { echo "$DIR is not at $SHA" >&2; exit 1; }
@@ -23,11 +20,10 @@ fetch_pinned() {  # <dir> <url> <sha>
 
 mkdir -p work
 fetch_pinned work/zephyr "$ZEPHYR_URL" "$ZEPHYR_SHA"
-# Not --recursive: the nested submodules are only test data and token lists.
 git -C work/zephyr submodule update -q --init --depth 1
 fetch_pinned work/zephyr-cpp "$ZEPHYR_CPP_URL" "$ZEPHYR_CPP_SHA"
 
-apply_layer() {  # <tree> <patch>...
+apply_layer() {
   local TREE="$1"; shift
   for P in "$@"; do
     [ -e "$P" ] || continue

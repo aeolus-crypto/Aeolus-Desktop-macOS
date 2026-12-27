@@ -23,7 +23,6 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 guardShell(app);
 
-// The page is served from app://aeolus/ (a standard, secure origin: crypto.subtle works, no file://).
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false } }]);
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -54,15 +53,13 @@ function setUp() {
   const authStore = new SealedStore(sealer, 'auth');
   const auth = new NativeAuth(authStore);
   const tor = new Tor({ binary: platform.torBinary(), dataDir: platform.paths.tor, log, onChange: () => { if (ctx) applyProxy(); } });
-  // Default 'off': Tor only runs when the user turns it on in Settings.
-  // settings.get and not sget: a file that can't be read for a moment must not count as "no choice made" and reset it.
+  // not sget: a read error must not reset the choice
   try { if (settings.get('tor_default_v2') !== true) settings.update({ tor_mode: 'off', tor_default_v2: true }); } catch (e) { log('settings: ' + e.message); }
   const torMode = torModeReader(settings);
   const pins = new SealedStore(sealer, 'pins');
   const vault = new SealedStore(sealer, 'vault');
   const secure = new SealedStore(sealer, 'web');
   const engine = new Engine(path.join(BIN, 'aeolus-engine'), { log });
-  // The local node ports only serve this process and the wallet engine (core/loopback.js).
   const gateway = new Gateway({ autoTrust: true,
     tor, pins, getTorMode: torMode, log,
     allowedPids: () => [process.pid, engine.proc && engine.proc.pid],
@@ -76,7 +73,7 @@ function setUp() {
     stores: [settings, authStore, pins, vault, secure],
     onWipe: () => wipeAll(),
     onCombine: (e) => {
-      ctx.alerts.markOwn(e.unsure ? e.hashes.concat(e.unsure) : e.hashes);   // no "Payment received" for these
+      ctx.alerts.markOwn(e.unsure ? e.hashes.concat(e.unsure) : e.hashes);
       keepAwake(e.state === 'start' || e.state === 'batch');
     },
     dataDir: platform.paths.data,
@@ -200,8 +197,6 @@ function fromOurPage(e) {
   return win && e.sender === win.webContents && f && f === win.webContents.mainFrame && /^app:\/\/aeolus\//.test(f.url);
 }
 
-// A combine can take an hour, so the Mac doesn't go to sleep by itself meanwhile. The screen still does,
-// and closing the lid still puts the Mac to sleep: the run then waits (combine.js sleep).
 let awakeId = null;
 function keepAwake(on) {
   if (on === (awakeId !== null)) return;
@@ -232,7 +227,6 @@ const ZW_METHODS = {
   getReserveInfo: (w) => w.getReserveInfo(),
   enrollSendPin: (w, a) => {
     const r = w.enrollSendPin(a);
-    // The page saves the wallet right after this; Chromium would keep that in memory for seconds.
     setTimeout(flushPage, 300);
     return r;
   },
@@ -352,15 +346,13 @@ ipcMain.handle('shell', async (e, cmd, arg) => {
   }
 });
 
-// Not awaited: wallet calls queue behind a running sync, which can take hours.
 function repointWallet() {
   const w = ctx.wallet;
   if (w.open && w.nodeUrl) w.setDaemon({}).catch((e) => log('node change: ' + e.message));
 }
 
-// A mail link holds about 2,000 characters (Windows refuses longer ones), so the log goes on the clipboard.
 async function emailDebugLog(arg) {
-  const text = privacy.redact(String(arg || '').slice(0, 1_000_000));   // no addresses, txids, amounts or keys in mail
+  const text = privacy.redact(String(arg || '').slice(0, 1_000_000));
   const r = { copied: false, opened: false };
   try { await clipboard.writeText(text); r.copied = true; } catch (e) { log('copy failed: ' + e.message); }
   if (!r.copied) return r;
@@ -377,7 +369,6 @@ function copySensitive(arg) {
   const t = String((arg && typeof arg === 'object' ? arg.text : arg) || '');
   if (!t || t.length > 4096) return false;
   const ms = arg && arg.kind === 'seed' ? 30_000 : 60_000;
-  // Electron 43 returns nothing here, 45 a promise.
   (async () => clipboard.writeText(t))().catch((e) => log('copy failed: ' + e.message));
   clearTimeout(sensitiveClips.get(t));
   sensitiveClips.set(t, setTimeout(() => clearSensitiveClipboard(t), ms));
@@ -405,9 +396,9 @@ function clipWatch(on) {
   const poll = async () => {
     let t = '';
     try { t = await clipboard.readText(); } catch (_) {}
-    if (gen !== clipGen) return;   // the watch was stopped while this read was pending
+    if (gen !== clipGen) return;
     const last = clipHist[clipHist.length - 1];
-    t = privacy.isAddress(t.trim()) ? t.trim() : '';   // keep addresses only, never passwords or other text
+    t = privacy.isAddress(t.trim()) ? t.trim() : '';
     if (!last || last.text !== t) { clipHist.push({ text: t, t: Date.now() }); if (clipHist.length > 6) clipHist.shift(); }
   };
   poll();
@@ -415,7 +406,6 @@ function clipWatch(on) {
   clipStop = setTimeout(() => clipWatch(false), 15 * 60_000);
 }
 
-// setContentProtection doesn't stop every recorder on recent macOS, so also warn when a known one is running.
 function captureApps() {
   return new Promise((resolve) => {
     execFile('/bin/ps', ['-axco', 'comm='], { timeout: 3000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
@@ -426,23 +416,22 @@ function captureApps() {
 }
 
 async function wipeAll() {
-  // Files sealed with a key that is gone can't be used again, and neither can the key file.
   if (ctx.sealer.unreadable) { for (const s of ctx.wallet.stores) s.clear(); ctx.sealer.reset(); }
   ctx.secure.clear();
   const closed = ctx.wallet.wipe();
   ctx.alerts.clear();
-  setTimeout(flushPage, 300);   // the page has just removed its own copy
+  setTimeout(flushPage, 300);
   await closed;
   return { ok: true };
 }
 
-// Always follow core/netpolicy.js: in 'all' mode a request must never go out directly, not even while Tor starts.
+// in 'all' mode nothing may go out directly
 let proxyQ = Promise.resolve();
 function applyProxy() {
   proxyQ = proxyQ.then(async () => {
     const ses = session.fromPartition('persist:aeolus');
     await ses.setProxy(proxyPlan(ctx.torMode(), ctx.tor.status, ctx.tor.socksPort));
-    try { await ses.closeAllConnections(); } catch (_) {}   // no kept-alive link survives a route change
+    try { await ses.closeAllConnections(); } catch (_) {}
   }).catch((e) => log('proxy: ' + e.message));
   return proxyQ;
 }
@@ -453,14 +442,12 @@ function createWindow() {
     const file = pageFile(WWW, req.url);
     return file ? net.fetch(file) : new Response('not found', { status: 404 });
   });
-  // Only the clipboard, for our own page.
   const clip = (perm, url) => (perm === 'clipboard-sanitized-write' || perm === 'clipboard-read') && /^app:\/\/aeolus(\/|$)/.test(url || '');
   ses.setPermissionRequestHandler((wc, perm, cb, details) => cb(clip(perm, details && details.requestingUrl)));
   ses.setPermissionCheckHandler((wc, perm, origin) => clip(perm, origin));
   ses.setDevicePermissionHandler(() => false);
   if (typeof ses.setDisplayMediaRequestHandler === 'function') ses.setDisplayMediaRequestHandler((_req, cb) => cb({}));
   ses.on('will-download', (e, item) => { e.preventDefault(); try { item.cancel(); } catch (_) {} });
-  // Nothing but our page and the two fiat-rate APIs the page's CSP allows.
   ses.webRequest.onBeforeRequest((d, cb) => {
     const ok = /^(app:\/\/aeolus\/|devtools:|data:|blob:)/.test(d.url) ||
       /^https:\/\/(api\.frankfurter\.dev|open\.er-api\.com)\//.test(d.url);
@@ -516,7 +503,6 @@ function createWindow() {
     win.webContents.send('privacy', true);
     if (prefs().lockOnHide) ctx.autoLock.request('minimized');
   });
-  // macOS also sends 'hide' when another window covers this one or the user switches Spaces.
   win.on('hide', () => {
     if (win.isVisible() && !app.isHidden()) return;
     if (prefs().lockOnHide) ctx.autoLock.request('hidden');
@@ -526,9 +512,8 @@ function createWindow() {
   win.on('close', (e) => {
     if (quitting || !prefs().runInBackground) { quitting = true; return; }
     e.preventDefault();
-    clipWatch(false); clearSensitiveClipboard();   // nothing sensitive stays on the clipboard behind a hidden window
+    clipWatch(false); clearSensitiveClipboard();
     if (prefs().lockOnHide) ctx.autoLock.request('hidden');
-    // Hiding a full screen window leaves an empty black space behind.
     if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide();
     if (!hideHintShown && Notification.isSupported()) {
       hideHintShown = true;
@@ -546,7 +531,6 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
-// macOS delivers Cmd+C, Cmd+V and Cmd+Q through the menu, so the app needs one. No reload or DevTools items.
 function appMenu() {
   return Menu.buildFromTemplate([
     { label: 'Aeolus Wallet', submenu: [
@@ -575,7 +559,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     ctx.bg.kick(5_000);
     clearTimeout(wake);
-    wake = setTimeout(() => ctx.wallet.combine.sleep(false), 5_000);   // the network needs a moment
+    wake = setTimeout(() => ctx.wallet.combine.sleep(false), 5_000);
   });
 });
 
@@ -586,7 +570,7 @@ let shuttingDown = false, shutDown = false;
 app.on('before-quit', (e) => {
   quitting = true;
   if (shutDown || !ctx) return;
-  e.preventDefault();   // also for a second Cmd+Q, which would cut off the save
+  e.preventDefault();   // a second Cmd+Q must not cut off the save
   if (shuttingDown) return;
   shuttingDown = true;
   clipWatch(false);

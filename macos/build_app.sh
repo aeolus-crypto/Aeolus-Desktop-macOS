@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Builds one Mac app and its DMG. Run it through build-apple-silicon.sh, build-intel.sh or
-# build-intel-macos12.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 export AEOLUS_BUILD="${1:-}"

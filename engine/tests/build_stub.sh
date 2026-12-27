@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Builds the real protocol layer and sandbox against a stand-in for the Zephyr core (zios_stub.cpp).
-# Usage: engine/tests/build_stub.sh [out-dir]    (RAPIDJSON_INCLUDE=/path/to/rapidjson/include)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

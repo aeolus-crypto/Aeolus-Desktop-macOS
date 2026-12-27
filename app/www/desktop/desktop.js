@@ -98,10 +98,8 @@
 
   var WP = null;
   function abDefault() {
-    // The built-in contact can't be removed: put it back on every save, and hide its delete button.
     var oL = window.abLoad, oS = window.abStore, oRn = window.abRender;
     var TIP = { n: 'Tip Developer', a: 'ZEPHYR3E2UhHa4tqXWs3DBHpRbQBDrX8p4eK6F3R4iozWH4zBJeG2LicLtejgizbMW3tMvemM3X6iFTnsE61mSFrFnttJDVM5uR5D' };
-    // Earlier versions saved their built-in contacts with the user's own.
     var RETIRED = /^ZEPHYR(2GA22RuEDYd9PeNZb2jQ|38oDGYLyrSoYdbCKQnZk)/;
     var fix = function (l) {
       var own = (l || []).filter(function (c) { return c.a !== TIP.a && !RETIRED.test(c.a); });
@@ -115,8 +113,7 @@
       return r;
     };
   }
-  // Show the onion node as "aeolus.onion" everywhere, never the long address.
-  // Write only a changed text: the observer sees every write, also one of the same text, and would run forever.
+  // unchanged writes would loop the observer
   function onionName() {
     var RE = /(https?:\/\/)?aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd\.onion(:17767)?/g, RE2 = /Aeolus\.Onion/g;
     var fix = function (root) {
@@ -233,14 +230,13 @@
   }
   var _chainBusy = false;
 
-  // The page acts when the buffer reaches _pinLen(), so a passphrase sets that length and is fed in the same way.
   var PASS = 'pass', passLen = 0;
   function passValid(v) { return typeof v === 'string' && v.length >= 6 && v.length <= 128 && /[A-Za-z\u00C0-\uFFFF]/.test(v) && !/[\u0000-\u001F\u007F]/.test(v); }
   function passWeak(v) {
     if (!passValid(v)) return true;
     var l = v.toLowerCase();
     if (/^(.{1,3})\1+$/.test(l)) return true;
-    // Same rule as core/pinrule.js, or the main process refuses what this page accepted.
+    // same rule as core/pinrule.js
     return ['password', 'passwort', 'qwerty', 'qwertz', 'azerty', 'letmein', 'aeolus', 'zephyr', 'abcdef', 'abc123'].some(function (w) { return l.indexOf(w) === 0 && l.length < w.length + 3; });
   }
   function patchPinFlows() {
@@ -291,7 +287,6 @@
     };
     var authShow = _scAuthShow;
     _scAuthShow = function () {
-      // Enter after the PIN must not press the Send button again.
       if (document.activeElement) document.activeElement.blur();
       passUi(true);
       return authShow.apply(this, arguments);
@@ -441,7 +436,6 @@
     var st = i.bgStatus || {};
     set('dsk-bg-st', st.state === 'syncing' ? 'Syncing in the background\u2026' : 'Stops syncing and payment alerts until you open it again.');
   }
-  // Payments found while locked get their row only when history comes from the wallet's records.
   function bgHistoryFromWallet() {
     try {
       if (typeof _histFromWallet !== 'function' || _histFromWallet()) return;
@@ -464,7 +458,6 @@
   }
   function lockWiring() {
     D.on && D.on('lock-now', function () { window._lockSeq = (window._lockSeq | 0) + 1; try { if (!pageLocked()) lockWallet(); } catch (e) {} reportLock(); });
-    // Mouse use counts as activity for the idle auto-lock (the main process sees the keyboard itself).
     ['mousedown', 'mousemove', 'wheel', 'touchstart'].forEach(function (ev) {
       document.addEventListener(ev, function () {
         var n = Date.now();
@@ -566,7 +559,6 @@
     g.classList.toggle('on', state !== 'keychain');
   }
 
-  // Without this, a reset Keychain leaves only the lock screen, where no PIN works and nothing can be deleted.
   function keyLostGate(on) {
     var g = $('dsk-keylost');
     if (!on) { if (g) g.remove(); return; }
@@ -620,7 +612,6 @@
     copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
   };
 
-  // The strict CSP blocks inline onclick, so these buttons carry data-act, limited to the functions below.
   var ACTS = { goCreate: 1, goPage: 1, copySeed: 1, goSetupPin: 1 };
   document.addEventListener('click', function (ev) {
     var b = ev.target && ev.target.closest && ev.target.closest('[data-act]');
@@ -664,7 +655,6 @@
     pg.classList.add('dsk-mpage', 'm-pin', 'm-unlock');
     var brand = pg.querySelector('img[src="aeolus_logo.png"]');
     if (brand) { var p = brand.parentNode; var kids = p.children; if (kids[1]) { kids[1].textContent = 'Welcome back'; kids[1].className = 'm-h mid'; } if (kids[2]) { kids[2].textContent = 'Enter your PIN to unlock Aeolus Wallet.'; kids[2].className = 'm-sub'; } }
-    // The subtitle already asks for the PIN, so the label only shows warnings: wrong PIN, attempts left, wait time.
     var pl = $('pinlabel');
     if (pl) {
       var idle = function () { pl.classList.toggle('idle', /^Enter your \w+$/.test(pl.textContent)); };
@@ -765,7 +755,7 @@
     var ph = document.querySelector('#page-swap .ph'); if (!ph || $('m-mint')) return;
     var sub = ph.querySelector('h2 + div'); if (sub) sub.textContent = 'Convert between Zephyr assets at the protocol rate. No third party.';
     ph.appendChild(el('div', { class: 'm-mint', id: 'm-mint' }, '<span class="k">Minting right now</span><span class="mp" id="m-mint-zsd"><i></i>ZSD …</span><span class="mp" id="m-mint-zrs"><i></i>ZRS …</span>'));
-    $('sw-btn').before($('sw-combine'));   // the header has no room for it next to the minting state
+    $('sw-btn').before($('sw-combine'));
     var rr = $('sw-rr'); if (rr && rr.parentNode) rr.parentNode.style.display = 'none';
   }
   function mintState(rr, ma) {
@@ -888,7 +878,6 @@
     } finally { _chainBusy = false; }
   }
   var _tip = 0;
-  // The oracle price is in each block header; sample blocks instead of reading all of them.
   async function drawHistory() {
     if (!_tip) return;
     if (_histBusy) { _histAgain = true; return; }

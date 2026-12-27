@@ -12,8 +12,6 @@
 #include <cstdint>
 #include <sys/ptrace.h>
 #include <sys/types.h>
-// libsystem_sandbox (part of libSystem). Declared here because <sandbox.h> marks them deprecated,
-// though they remain the supported way for a process to sandbox itself.
 extern "C" int sandbox_init(const char* profile, uint64_t flags, char** errorbuf);
 extern "C" void sandbox_free_error(char* errorbuf);
 #endif
@@ -22,8 +20,7 @@ namespace engine_sandbox {
 
 namespace {
 
-// Async-signal-safe: a fixed message (never data from the process) and an immediate exit, so a crash
-// can't write wallet memory anywhere. Exit status 128+signal, like a shell, for the parent's log.
+// async-signal-safe, no process data
 void write_fixed(const char* s) {
   size_t n = std::strlen(s);
   while (n > 0) {
@@ -45,7 +42,7 @@ void on_fatal(int sig) {
 }
 
 [[noreturn]] void on_terminate() {
-  // Never print e.what(): an exception message could carry a secret.
+  // e.what() could carry a secret
   write_fixed("aeolus-engine: unhandled exception, exiting without a dump\n");
   _exit(128 + SIGABRT);
 }
@@ -69,14 +66,12 @@ void close_inherited_fds() {
 
 void harden_process(Status& s) {
 #if defined(__APPLE__)
-  // PT_DENY_ATTACH: no debugger or task-port attach to this process (the hardened runtime also refuses
-  // get-task-allow); macOS writes no core file once RLIMIT_CORE is 0.
   s.dumpable_off = ptrace(PT_DENY_ATTACH, 0, nullptr, 0) == 0;
 #endif
   struct rlimit rl{0, 0};
   s.core_limit_zero = setrlimit(RLIMIT_CORE, &rl) == 0;
 
-  bool ok = set_alt_stack(alt_stack, sizeof alt_stack);   // lets a stack overflow still reach the handler
+  bool ok = set_alt_stack(alt_stack, sizeof alt_stack);
   struct sigaction sa{};
   sa.sa_handler = on_fatal;
   sa.sa_flags = SA_ONSTACK;
@@ -95,8 +90,7 @@ void enter_thread() {
   set_alt_stack(stack, sizeof stack);
 }
 
-// A Seatbelt profile: everything the wallet core needs stays allowed, and running programs is refused,
-// which is what an exploit uses to spread. fork stays allowed because libunbound may use it.
+// fork stays allowed: libunbound may use it
 void lock_down(Status& s) {
 #if defined(__APPLE__)
   static const char kProfile[] =

@@ -1,7 +1,5 @@
 'use strict';
-// electron-builder afterPack hook: signs aeolus-engine and tor with the hardened runtime and no
-// entitlements. The main signing step skips them (mac.signIgnore), because it would give them
-// Electron's JIT entitlement.
+// no JIT entitlement for these two
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');

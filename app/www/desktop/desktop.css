@@ -377,8 +377,6 @@ body.dsk-min.dsk-nav #page-swap>.ph{padding:44px 64px 0 !important;margin:0 !imp
 .dsk-min .m-grp .seg button.on{background:rgba(124,92,252,.22);color:#fff}
 .dsk-min .m-pin .pg .pk:empty{display:none !important}
 .dsk-min #page-setup-pin>div:last-child{margin-top:40px !important}
-/* unlock + set PIN: no number buttons, typed on the keyboard. The pad stays in the page
-   (invisible) because the keyboard handler presses its buttons. */
 .dsk-min .m-pin .pg{position:absolute !important;left:0;top:0;width:1px !important;height:1px !important;overflow:hidden !important;opacity:0 !important;pointer-events:none !important;margin:0 !important}
 .dsk-min .m-pin .pds{gap:44px !important;margin-top:56px !important}
 .dsk-min .m-pin .pd{width:26px !important;height:26px !important;box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.22) !important;transition:background .12s,box-shadow .12s}

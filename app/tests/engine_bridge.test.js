@@ -152,7 +152,6 @@ test('engine: reports its sandbox and passes the self-test; core dumps and debug
 etest('refuses malformed parameters before they reach the core', async () => {
   const e = new Engine(STUB);
   const bad = async (m, p, field) => assert.rejects(e.call(m, p), new RegExp('Invalid request: ' + field), m + ' ' + JSON.stringify(p));
-  // a NUL would truncate the C string: "ZEPHYRabcd\0junk" must not validate as "ZEPHYRabcd"
   assert.deepStrictEqual(await e.call('validate_address', { address: 'ZEPHYRabcd' }), { valid: true });
   await bad('validate_address', { address: 'ZEPHYRabcd\u0000junk' }, 'address');
   await bad('validate_address', { address: 7 }, 'address');
@@ -166,7 +165,6 @@ etest('refuses malformed parameters before they reach the core', async () => {
   await bad('create_subaddress', { label: 'a', minCount: 2 ** 40 }, 'minCount');
   await bad('prepare_txs', { json: '[1]', sweep: 0 }, 'json');
   await bad('prepare_txs', { json: '{}', sweep: 2 }, 'sweep');
-  // create: only the fields wallet.js sends; never a file path, a node, or another network
   for (const [cfg, f] of [
     [{ password: 'p', path: '/tmp/w' }, 'config field'],
     [{ password: 'p', serverUri: 'http://evil:1' }, 'config field'],
@@ -237,7 +235,6 @@ etest('ids the shell never uses are ignored; a non-finite sync progress is not s
 
 etest('a crash exits at once without a core file, and the next call starts a fresh engine', async () => {
   const cwd = process.cwd();
-  // macOS can report a stack overflow as SIGBUS (10).
   for (const [addr, sigs] of [['CRASH-SEGV', [11]], ['CRASH-ABORT', [6]], ['CRASH-STACK', [10, 11]]]) {
     const logs = [];
     const e = new Engine(STUB, { log: (s) => logs.push(s) });
@@ -293,7 +290,6 @@ etest('deeply nested JSON from the page gets a clean error, never a crash', asyn
   await assert.rejects(e.call('prepare_txs', { json: '['.repeat(256 * 1024 - 64), sweep: 0 }), /Invalid request: json/);
   await assert.rejects(e.call('prepare_txs', { json: '{"a":'.repeat(50000), sweep: 0 }), /Invalid request: json/);
   await assert.rejects(e.call('create', { config: '['.repeat(60000) }), /Invalid request: config/);
-  // depth inside strings doesn't count; 64 levels is fine
   assert.strictEqual((await e.call('prepare_txs', { json: '{"x":"[[[[[[[[[[[[' + '['.repeat(1000) + '"}', sweep: 0 })).fee, '1');
   assert.strictEqual((await e.call('prepare_txs', { json: '{"a":' + '['.repeat(63) + ']'.repeat(63) + '}', sweep: 0 })).fee, '1');
   e.proc.stdin.write('{"id":77,"m":"version","p":' + '['.repeat(1000000) + '\n');

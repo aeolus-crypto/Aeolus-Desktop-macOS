@@ -1,5 +1,4 @@
 'use strict';
-// The whole bridge: nothing else of Node or Electron reaches the page.
 
 const { contextBridge, ipcRenderer } = require('electron');
 

@@ -1,4 +1,3 @@
-# Built by macos/build_engine.sh, which builds zephyr's wallet libraries first.
 cmake_minimum_required(VERSION 3.16)
 project(aeolus_engine C CXX)
 
@@ -28,7 +27,6 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM libsodium)
 pkg_check_modules(UNBOUND libunbound)
 pkg_check_modules(ZMQ libzmq)
-# older distributions ship some of these without .pc files
 if(NOT SODIUM_FOUND)
   find_library(SODIUM_LIBRARIES sodium REQUIRED)
 endif()
@@ -110,10 +108,7 @@ if(EXISTS ${ZB}/src/crypto/wallet/libwallet-crypto.a)
 endif()
 
 if(AEOLUS_STATIC_DEPS)
-  # static archives: pkg-config --static flags (with -L to the prefix and Libs.private), and OpenSSL
-  # after unbound, which needs it
   if(APPLE)
-    # libzmq.pc names GNU libstdc++, which the macOS SDK doesn't have.
     list(REMOVE_ITEM ZMQ_STATIC_LDFLAGS -lstdc++)
   endif()
   set(DEP_LIBS ${SODIUM_STATIC_LDFLAGS} ${UNBOUND_STATIC_LDFLAGS} ${ZMQ_STATIC_LDFLAGS} OpenSSL::SSL OpenSSL::Crypto)
@@ -121,8 +116,6 @@ else()
   set(DEP_LIBS ${SODIUM_LIBRARIES} ${UNBOUND_LIBRARIES} ${ZMQ_LIBRARIES})
 endif()
 if(APPLE)
-  # ld64 rescans static archives on its own and has no --start-group. zephyr's miner code uses IOKit
-  # power-source calls on macOS; Boost.Locale uses the system iconv.
   set(ZEPHYR_LINK ${ZEPHYR_LIBS} "-framework IOKit" "-framework CoreFoundation" iconv)
 else()
   set(ZEPHYR_LINK -Wl,--start-group ${ZEPHYR_LIBS} -Wl,--end-group)
@@ -134,7 +127,6 @@ target_link_libraries(aeolus-engine PRIVATE
   ${DEP_LIBS}
   Threads::Threads ${CMAKE_DL_LIBS}
 )
-# macos/check_hardening.sh verifies the result.
 include(CheckPIESupported)
 check_pie_supported()
 set_target_properties(aeolus-engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -147,10 +139,8 @@ foreach(flag -fstack-clash-protection -fcf-protection)
     list(APPEND AEOLUS_HARDEN_CFLAGS ${flag})
   endif()
 endforeach()
-# FORTIFY needs optimisation; undefine first so a distribution default (2) doesn't clash with ours.
 target_compile_options(aeolus-engine PRIVATE ${AEOLUS_HARDEN_CFLAGS}
   $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2>)
-# Our own files only, not the zephyr-cpp sources in this target.
 set_source_files_properties(aeolus_engine_main.cpp engine_sandbox.cpp PROPERTIES
   COMPILE_DEFINITIONS _GLIBCXX_ASSERTIONS COMPILE_OPTIONS -Werror=format-security)
 if(APPLE)

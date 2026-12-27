@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Builds aeolus-engine for macOS, statically linked against the pinned, hash-checked dependencies in
-# macos/deps.env, so the engine needs only macOS's own libraries.
-#
-# Run on a Mac with Xcode or the Command Line Tools, cmake and pkg-config:
-#   macos/build_engine.sh arm64      Apple Silicon
-#   macos/build_engine.sh x86_64     Intel (builds on an Apple Silicon Mac too; the smoke test needs Rosetta)
-# Output: app/resources/bin-mac/<arm64|x64>/aeolus-engine and BUILDINFO-engine. Tor: macos/build_tor.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/macos/deps.env"
@@ -21,9 +14,9 @@ for t in cmake pkg-config xcrun shasum curl git make perl python3; do
   command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 2; }
 done
 
-WORK="$ROOT/macos/work"            # git-ignored
+WORK="$ROOT/macos/work"
 SRC="$WORK/sources"
-P="$WORK/prefix-$A-$MACOS_MIN"                # static dependency prefix (kept between builds)
+P="$WORK/prefix-$A-$MACOS_MIN"
 BLD="$WORK/deps-build-$A-$MACOS_MIN"
 NP="$(sysctl -n hw.ncpu)"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
@@ -31,24 +24,22 @@ for d in "$ROOT" "$SDK"; do
   case "$d" in *[[:space:]]*) echo "the build can't use a path with spaces: $d" >&2; exit 2 ;; esac
 done
 CLANG="$(xcrun -f clang)"; CLANGXX="$(xcrun -f clang++)"
-# Compiler and linker settings that Homebrew suggests exporting would pull its libraries into the build.
 unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH
 unset CMAKE_PREFIX_PATH CMAKE_GENERATOR CMAKE_TOOLCHAIN_FILE BOOST_ROOT
 export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN"
 export SDKROOT="$SDK"
-# Only the prefix: never Homebrew's or MacPorts' copies of these libraries.
+# never Homebrew's or MacPorts' libraries
 export PKG_CONFIG_LIBDIR="$P/lib/pkgconfig" PKG_CONFIG_PATH=""
 MAP="-ffile-prefix-map=$ROOT=. -ffile-prefix-map=$BLD=deps"
 TARGET_FLAGS="-arch $A -mmacosx-version-min=$MACOS_MIN -isysroot $SDK"
-# A newer SDK also declares functions that the oldest supported macOS lacks. Any call to one stops the
-# build here instead of crashing the wallet there.
+# a call the oldest macOS lacks must stop the build
 GUARD="-Werror=unguarded-availability-new"
 export ac_cv_func_pipe2=no ac_cv_func_accept4=no
 HARD="-O2 -fPIC -fstack-protector-strong -D_FORTIFY_SOURCE=2 $GUARD"
 IGNORE_PREFIXES="/opt/homebrew;/usr/local;/opt/local"
 
 mkdir -p "$SRC"
-fetch() {  # <file> <sha256> <urls>
+fetch() {
   local FILE="$1" SHA="$2" URLS="$3" U
   if [ -f "$SRC/$FILE" ] && echo "$SHA  $SRC/$FILE" | shasum -a 256 -c --quiet - 2>/dev/null; then return 0; fi
   rm -f "$SRC/$FILE"
@@ -60,7 +51,7 @@ fetch() {  # <file> <sha256> <urls>
   done
   echo "could not fetch $FILE with sha256 $SHA" >&2; exit 1
 }
-unpack() {  # <file> -> prints the directory
+unpack() {
   local D="$BLD/$(basename "$1" | sed -E 's/\.(orig\.)?tar\.(gz|bz2|xz)$//')"
   rm -rf "$D" && mkdir -p "$D" && tar -xf "$SRC/$1" -C "$D" --strip-components 1 && echo "$D"
 }
@@ -71,7 +62,7 @@ fetch "$EXPAT_FILE" "$EXPAT_SHA256" "$EXPAT_URLS"
 fetch "$UNBOUND_FILE" "$UNBOUND_SHA256" "$UNBOUND_URLS"
 fetch "$ZEROMQ_FILE" "$ZEROMQ_SHA256" "$ZEROMQ_URLS"
 fetch "$BOOST_FILE" "$BOOST_SHA256" "$BOOST_URLS"
-# The stamp is written last, so an interrupted setup can't leave a tree without the security patches.
+# written last: an interrupted setup must not skip the security patches
 Z="$ROOT/zephyr-engine"
 STAMP="$(cd "$Z" && find pins.env patches -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256)"
 if [ "$(cat "$Z/work/.patched" 2>/dev/null)" != "$STAMP" ]; then
@@ -82,14 +73,12 @@ fi
 
 ZB="$Z/work/build/zephyr-macos-$A-$MACOS_MIN"
 EB="$WORK/engine-build-$A-$MACOS_MIN"
-# The path counts because the .pc files and the CMake caches hold it.
 STAMP="$P/.complete-$( (echo "$ROOT"; cat "$ROOT/macos/deps.env" "$0") | shasum -a 256 | cut -c1-16)"
 if [ ! -f "$STAMP" ]; then
   rm -rf "$P" "$BLD" "$ZB" "$EB"; mkdir -p "$P" "$BLD"
   (
     export CC="$CLANG $TARGET_FLAGS" CXX="$CLANGXX $TARGET_FLAGS"
     export CFLAGS="$HARD $MAP" CXXFLAGS="$HARD $MAP" LDFLAGS="$TARGET_FLAGS"
-    # Configure adds -arch itself and rejects the two-word flags; SDKROOT and MACOSX_DEPLOYMENT_TARGET give the rest.
     D=$(unpack "$OPENSSL_FILE"); (cd "$D" && CC="$CLANG" ./Configure "$OSSL_TARGET" no-shared no-dso no-engine no-tests \
         no-docs no-ssl3 no-weak-ssl-ciphers --prefix="$P" --libdir=lib --openssldir=/etc/ssl $CFLAGS >/dev/null &&
       make -j"$NP" build_libs >/dev/null && make install_dev >/dev/null)
@@ -105,11 +94,9 @@ if [ ! -f "$STAMP" ]; then
     D=$(unpack "$UNBOUND_FILE"); (cd "$D" && ./configure -q --host="$HOST" --prefix="$P" --disable-shared --enable-static \
         --with-pic --with-libunbound-only --with-ssl="$P" --with-libexpat="$P" --with-libevent=no --without-pyunbound \
         --without-pythonmodule --disable-flto --with-pthreads --sysconfdir=/etc && make -j"$NP" >/dev/null && make install >/dev/null)
-    # zeromq: zephyr's CMake requires it; the wallet does not use it
     D=$(unpack "$ZEROMQ_FILE"); (cd "$D" && ./configure -q --host="$HOST" --prefix="$P" --disable-shared --enable-static \
         --with-pic --without-libsodium --disable-curve --without-docs --disable-Werror && make -j"$NP" src/libzmq.la >/dev/null &&
       make install-libLTLIBRARIES install-includeHEADERS install-pkgconfigDATA >/dev/null)
-    # b2 itself is built for this Mac; the libraries for the target architecture
     D=$(unpack "$BOOST_FILE"); (cd "$D" && unset CC CXX CFLAGS CXXFLAGS LDFLAGS && ./bootstrap.sh --with-toolset=clang --without-icu \
         --with-libraries=chrono,date_time,filesystem,locale,program_options,regex,serialization,system,thread >/dev/null &&
       ./b2 -j"$NP" -d0 --ignore-site-config --user-config= toolset=clang target-os=darwin architecture="$B2ARCH" address-model=64 variant=release \
@@ -126,8 +113,7 @@ COMMON=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$A" -DCMAKE_OSX_DE
   -DCMAKE_IGNORE_PREFIX_PATH="$IGNORE_PREFIXES" -DCMAKE_PREFIX_PATH="$P" -DOPENSSL_ROOT_DIR="$P"
   -DOPENSSL_USE_STATIC_LIBS=ON -DBOOST_ROOT="$P" -DBoost_NO_SYSTEM_PATHS=ON -DBoost_USE_STATIC_LIBS=ON
   -DBoost_NO_BOOST_CMAKE=ON)
-# NO_AES on arm64: Apple clang's ARMv8 slow-hash path gave unstable results on iOS.
-# No Ledger/HID support: the wallet never opens a device.
+# Apple clang's ARMv8 AES path gave unstable hashes
 cmake -S "$ROOT/zephyr-engine/work/zephyr" -B "$ZB" "${COMMON[@]}" -DBUILD_TESTS=OFF -DUSE_CCACHE=OFF \
   -DUSE_DEVICE_TREZOR=OFF -DBUILD_DOCUMENTATION=OFF -DUSE_READLINE=OFF -DSTATIC=OFF -DARCH="$ZARCH" -DNO_AES="$NO_AES" \
   -DCMAKE_DISABLE_FIND_PACKAGE_HIDAPI=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
@@ -146,7 +132,6 @@ mkdir -p "$BIN"
 rm -f "$BIN/aeolus-engine" "$BIN/BUILDINFO-engine"
 install -m 0755 "$EB/aeolus-engine" "$BIN/aeolus-engine"
 strip "$BIN/aeolus-engine"
-# Ad hoc signature so the binary runs for the checks below; packaging re-signs it with the hardened runtime.
 codesign --force --sign - "$BIN/aeolus-engine"
 "$ROOT/macos/check_hardening.sh" "$BIN/aeolus-engine" "$A" "$MACOS_MIN"
 {

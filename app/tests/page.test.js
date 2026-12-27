@@ -195,7 +195,6 @@ test('showing the onion node by its short name never sets off the page observer 
   const src = fs.readFileSync(path.join(__dirname, '..', 'www', 'desktop', 'desktop.js'), 'utf8');
   const fn = /\n( {2}function onionName\(\) \{[\s\S]*?\n {2}\}\n)/.exec(src)[1];
   const host = 'aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd.onion';
-  // Like the DOM: every write to a text is reported, also when the text stays the same.
   const run = (text) => {
     let value = text, queue = [], cb = null;
     const parentNode = {};
@@ -226,7 +225,6 @@ test('history: money sent to yourself shows as one row with only its fee, never 
   assert.deepEqual([row.type, row.self, row.amount, row.fee, row.confirmed], ['out', true, 0, 0.0274166, true]);
 });
 
-// The page's own combine, balance and History code, with a fake engine reply behind _wCmd.
 function combinePage() {
   const store = {}, els = {}, calls = [];
   const el = (id) => (els[id] = els[id] || { id, textContent: '', innerHTML: '', style: {}, classList: { toggle() {} }, querySelector: () => (els[id + '>'] = els[id + '>'] || {}), querySelectorAll: () => [] });
@@ -244,7 +242,7 @@ function combinePage() {
     safeTxRow: (t) => '[row ' + t.type + ' ' + t.asset + ']', swapRow: () => '[swap]', _histRenderFilters() {}, renderPagination: () => '',
     _scPrepare: async () => ctx.prep, _wCmd: async (c, p) => { calls.push(c); return c === 'getBalances' ? ctx.bal : c === 'getTxHistory' ? { txs: ctx.hist } : c === 'startCombine' ? { id: 'r1', token: p.token } : {}; },
   });
-  const from = html.indexOf('// Combine Coins: joins many small coins'), to = html.indexOf('async function _executeSwap(){');
+  const from = html.indexOf('var _cmbPending = null'), to = html.indexOf('async function _executeSwap(){');
   vm.runInContext("var _hMain = 'all', _hSub = null, _hBad = false, _nTxMeta = null;\n" + html.slice(from, to) +
     ['updBals', '_applyNativeBalances', '_lockedOf', '_buildWalletHistory', '_rebuildHistoryFromWallet', '_histItems', 'getFilteredTxs', 'getTxPage', '_histRow', 'renderAllTxs', 'renderRecentTxs', '_histTk'].map((n) => (/\nfunction _lockedOf\(a\)\{.*\n/.exec(html) && (n === '_lockedOf' || n === '_histTk') ? new RegExp('\\nfunction ' + n + '\\(a\\)\\{.*\\n').exec(html)[0] : fnSrc(n))).join('') +
     /\nfunction _badCombine\(t\)\{.*\n/.exec(html)[0], ctx);
@@ -262,7 +260,7 @@ test('combine: the shown balance keeps the combined coins, before, on their way 
   p.bal('14764000000000000', '14764000000000000');
   await p.ctx._applyNativeBalances(); p.ctx.updBals();
   assert.equal(p.shown(), '14764.000000');
-  p.bal('14763999000000000', '0'); p.ctx.hist = [selfTx(H1)];          // wallet2 counts coins on their way to itself
+  p.bal('14763999000000000', '0'); p.ctx.hist = [selfTx(H1)];
   await p.event({ state: 'batch', sent: 1, joined: 9, fees: '1000000000', amount: '14763999000000000', hashes: [H1] });
   assert.equal(p.shown(), '14763.999000');
   assert.match(p.els['u-zrs'].textContent, /^\$29528\.00 · 🔒14763\.9990$/);

@@ -1,5 +1,3 @@
-// Test double for zephyr_ios.h: lets the engine's protocol layer (aeolus_engine_main.cpp) and its
-// process hardening be built and tested without the Zephyr core. Never shipped.
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -47,7 +45,6 @@ std::string b(bool v) { return v ? "true" : "false"; }
 extern "C" {
 
 char* zios_selftest(int) {
-  // Runs on the keys thread, so it also shows that the sandbox covers threads.
 #if defined(__APPLE__)
   const char* prog = "/usr/bin/true";
 #else
@@ -119,7 +116,7 @@ int zios_wallet_set_daemon(zios_wallet* w, const char* uri, const char*, const c
 char* zios_wallet_sync(zios_wallet* w, char**) {
   if (w->l.on_progress) {
     w->l.on_progress(w->l.ctx, 10, 0, 20, 0.5);
-    w->l.on_progress(w->l.ctx, 10, 0, 20, 0.0 / 0.0);   // NaN must not reach the shell as NaN
+    w->l.on_progress(w->l.ctx, 10, 0, 20, 0.0 / 0.0);
   }
   if (w->l.on_output) w->l.on_output(w->l.ctx, 0, -1, "ab\"cd");
   return dup("{\"fetched\":1,\"receivedMoney\":false,\"height\":20}");

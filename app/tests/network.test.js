@@ -133,7 +133,6 @@ test('page proxy: through Tor whenever Tor is on, dead proxy in All traffic whil
   assert.strictEqual(proxyPlan('weird', 'OFF', 0).proxyRules, 'socks5://127.0.0.1:9');
 });
 
-// A local "node" the gateway pipes to, standing in for the TLS/Tor upstream.
 async function echoGateway(opts = {}) {
   const echo = net.createServer((x) => { x.on('error', () => {}); x.pipe(x); });
   await new Promise((r) => echo.listen(0, '127.0.0.1', r));
@@ -206,7 +205,6 @@ test('when lsof does not work the connection is refused and the reason is shown'
   await close(echo);
 });
 
-// The one check that can't run off a Mac: lsof must see the sockets of the real, hardened engine.
 const ENGINE = path.join(__dirname, '..', 'resources', 'bin-mac', process.arch, 'aeolus-engine');
 test('the real engine is let through to the node', { skip: process.platform !== 'darwin' || !fs.existsSync(ENGINE) ? 'needs a Mac and a built engine' : false }, async () => {
   const { Engine } = require('../src/main/engine');

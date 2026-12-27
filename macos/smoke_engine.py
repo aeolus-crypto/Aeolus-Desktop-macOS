@@ -1,9 +1,3 @@
-"""Offline smoke test of a built aeolus-engine over its JSON-lines protocol.
-
-Checks the ready event and its macOS sandbox report, the slow-hash known answers, and a wallet
-round trip: create in memory, export, close, reopen from the export, same address. No network.
-Usage: python3 -I macos/smoke_engine.py path/to/aeolus-engine
-"""
 import json
 import platform
 import subprocess

@@ -13,7 +13,6 @@ const REFUSED = 'Failed to commit txtransaction was rejected by daemon: tx sanit
 const BUILD_REFUSED = 'Transaction sanity check failed';
 const TOO_FEW = /Too few ZRS coins on the network to mix yours with right now\. Your coins are safe, try again later/;
 
-/** Behaves like the engine: picks the largest coins below the limit, a refused relay leaves them free. */
 class FakeEngine extends EventEmitter {
   constructor(coins, o = {}) {
     super();
@@ -151,7 +150,7 @@ test('combine: deleting the wallet during a run ends it at once, also for a wall
   t.engine.hook = async (m) => {
     if (m !== 'prepare_combine' || t.engine.relayed.length !== 1 || wiped) return;
     wiped = t.w.wipe();
-    t.w._serial(async () => { t.w.wiped = false; t.w.open = true; });   // the next wallet
+    t.w._serial(async () => { t.w.wiped = false; t.w.open = true; });
   };
   await run(t);
   assert.strictEqual((await t.finished).state, 'stopped');
@@ -215,8 +214,8 @@ test('combine: nothing starts without a one-time grant, the token of the review 
   let r = await t.w.prepareCombine({ asset: 'ZRS', address: 'someone else' });
   await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);
   t.arm(); await assert.rejects(t.w.startCombine({ token: 'x'.repeat(32) }), /no longer ready/);
-  await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);   // the grant was used up
-  t.arm(); await assert.rejects(t.w.relayPrepared({ token: r.token }), /no longer ready/);   // not a way around it
+  await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);
+  t.arm(); await assert.rejects(t.w.relayPrepared({ token: r.token }), /no longer ready/);
   t.w.combine.run.at -= 200_000;
   t.arm(); await assert.rejects(t.w.startCombine({ token: r.token }), /expired/);
   r = await t.w.prepareCombine({ asset: 'ZRS' });
@@ -237,7 +236,7 @@ test('combine: the real PIN check gives one grant, and it covers one run', async
   await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);
   assert.ok(t.w.authorizeSend({ pin: '482915' }).ok);
   await t.w.startCombine({ token: r.token });
-  await t.w.lock();   // goes on while locked
+  await t.w.lock();
   const e = await t.finished;
   assert.strictEqual(e.state, 'done');
   assert.ok(e.sent > 1);
@@ -272,7 +271,7 @@ test('combine: no rescan and no second run meanwhile, and coins worth less than 
 test('combine: sleep holds the run back, and it goes on after waking up without sending anything twice', async () => {
   const t = make(Array(600).fill(1000));
   let slept = false;
-  t.engine.hook = async (m) => {   // the Mac goes to sleep while the second batch is being built
+  t.engine.hook = async (m) => {
     if (m !== 'prepare_combine' || t.engine.relayed.length !== 1 || slept) return;
     slept = true;
     t.w.combine.sleep(true);

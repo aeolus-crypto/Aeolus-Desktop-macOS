@@ -1,6 +1,4 @@
 'use strict';
-// Starts the real tor binary the way the app does. Needs no network: it checks the local ports only.
-// Skipped until macos/build_tor.sh has run. TOR_TEST_BINARY tests another binary.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -24,7 +22,6 @@ async function until(what, fn, maxMs = 20_000) {
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
 
-// The real data directory is under "Application Support", so the path has a space.
 const dataDir = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aeolus tor ')), 'Application Support', 'tor');
 
 test('bundled tor starts, opens a loopback SOCKS port, and stops', { skip }, async () => {

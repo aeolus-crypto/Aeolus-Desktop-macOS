@@ -1,14 +1,8 @@
 'use strict';
-// Combine Coins: joins the small coins of one asset into fewer, bigger ones at the wallet's own address, one
-// transaction of about 120 coins at a time. Confirmed once. Each batch is one job on the wallet's queue
-// (wallet.js), so other wallet work gets its turn in between, and locking doesn't stop it.
-//
-// wallet2 and the node both refuse a transaction when more than a fifth of its decoys repeat. That happens with many
-// coins of an asset that few people use, such as ZRS. The batches then get smaller, and that check is never turned off.
 
 const crypto = require('crypto');
 
-const MAX_COINS = 144;   // what one transaction holds
+const MAX_COINS = 144;
 const BATCH = 120;
 const ASSETS = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const REVIEW_TTL = 180_000;
@@ -19,10 +13,8 @@ const isDecoyRefusal = (e) => /anity check failed/.test(text(e));
 const sum = (a) => a.reduce((x, y) => x + y, 0n);
 const max = (a, b) => (a > b ? a : b);
 
-/** Ends the run; trying again wouldn't help. */
 class Final extends Error {}
 
-/** One run: decides which coins go into the next batch. */
 class Combiner {
   constructor(call, asset) {
     this.call = call;
@@ -31,20 +23,19 @@ class Combiner {
     this.size = BATCH;
     this.lastTries = 3;
     this.resized = false;
-    this.limit = 0n;                       // coins from this amount on are left alone; 0 = join everything
-    this.firstFee = this.feePerCoin = null;   // of the first batch, the one that was confirmed
-    this.current = null;                   // built, not sent
-    this.coins = this.batches = 0;         // the whole job, estimated at the start
+    this.limit = 0n;
+    this.firstFee = this.feePerCoin = null;
+    this.current = null;
+    this.coins = this.batches = 0;
     this.sent = this.joined = this.failures = this.refusals = 0;
     this.fees = this.amount = 0n;
     this.hashes = [];
     this.running = this.stopping = this.sending = false;
   }
 
-  /** Builds the next batch into `current`. False when there is nothing left to join. */
   async build() {
     this.current = null;
-    if (this.coins && this.joined >= this.coins) return false;   // the confirmed job is done; its results may unlock meanwhile
+    if (this.coins && this.joined >= this.coins) return false;   // never more than was confirmed
     const all = (await this.call('coins', { asset: this.asset })).amounts.map(BigInt).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     if (!this.coins) this.limit = Combiner.limitFor(all);
     const small = this.limit ? all.filter((a) => a < this.limit) : all;
@@ -89,7 +80,6 @@ class Combiner {
     this.failures = 0;
   }
 
-  /** A batch of `used` coins repeated its decoys too much. Nothing was sent and its coins are free. */
   smaller(used) {
     this.current = null;
     this.refusals++;
@@ -100,14 +90,12 @@ class Combiner {
     this.resized = true;
   }
 
-  /** Anything worth more than about five average small coins is big. With few coins there is no limit. */
   static limitFor(sorted) {
     if (sorted.length <= MAX_COINS) return 0n;
-    return max(sum(sorted.slice(0, BATCH)) / 20n, sorted[BATCH - 1] + 1n);   // 5 x the average of the smallest 120
+    return max(sum(sorted.slice(0, BATCH)) / 20n, sorted[BATCH - 1] + 1n);
   }
 }
 
-/** Runs combines for a WalletPlugin (wallet.js), with the same one-time PIN or fingerprint grant as a send. */
 class Combine {
   constructor(wallet, { onEvent = () => {}, retryMs = 3000, waitMs = 1000 } = {}) {
     this.w = wallet;
@@ -120,7 +108,6 @@ class Combine {
 
   get running() { return !!(this.run && this.run.running); }
 
-  /** Builds the first batch for the confirm screen. Nothing is sent. */
   prepare({ asset = '', nodeUrl = '' }) {
     const w = this.w;
     w.auth.disarm();
@@ -133,7 +120,7 @@ class Combine {
       if (nodeUrl) await w._connect(nodeUrl);
       const c = new Combiner((m, p) => this._call(m, p), asset);
       if (!(await c.build())) return { token: 'none', fee: '0', amount: '0', inputs: 0, coins: c.coins, batches: 0 };
-      c.refusals = 0;   // only tries after the confirmation count as failed
+      c.refusals = 0;
       c.token = crypto.randomBytes(16).toString('hex');
       c.at = Date.now();
       this.run = c;
@@ -142,7 +129,6 @@ class Combine {
     });
   }
 
-  /** One grant covers every batch of this run. */
   start({ token = '' }) {
     const w = this.w;
     if (!w.unlocked) { w.auth.disarm(); return Promise.reject(new Error('Wallet is locked — enter your PIN')); }
@@ -162,33 +148,27 @@ class Combine {
     });
   }
 
-  /** The batch that is being built or sent is still finished. */
   stop() {
     if (this.run) this.run.stopping = true;
     return { ok: true };
   }
 
-  /** The wallet closes, is deleted or is replaced: nothing is sent after this. */
   close() {
     const c = this.run;
     this.run = null;
     if (c && c.running) this._end(c, 'stopped');
   }
 
-  /** The app quits: a batch that is on its way is still finished and saved, but no other is sent. */
   quit() { if (this.run && this.run.sending) this.stop(); else this.close(); }
 
-  /** While the computer sleeps, or has only just woken up, nothing is sent. The run then goes on by itself. */
   sleep(on) { this.asleep = on; }
 
-  /** Drops a review that was not confirmed. True if there was one. */
   dropReview() {
     if (!this.run || this.run.running) return false;
     this.run = null;
     return true;
   }
 
-  /** The engine's prepared transaction was discarded for something else: a run builds its batch again. */
   cleared() { if (!this.dropReview() && this.run) this.run.current = null; }
 
   _call(m, p) {
@@ -201,7 +181,6 @@ class Combine {
     if (ms) setTimeout(go, ms); else go();
   }
 
-  /** Waits for the computer to wake up. The batch is built again then, on a fresh link and with the fee of that time. */
   async _rest(c) {
     if (c.current) { try { await this.w.engine.call('discard_prepared'); } catch (_) {} }
     c.current = null;
@@ -209,18 +188,17 @@ class Combine {
     this._next(c, this.waitMs);
   }
 
-  /** Builds a batch unless one is ready, and sends it. */
   async _step(c) {
     const w = this.w;
     if (this.run !== c) return;
     if (!w.open || c.stopping) return this._end(c, 'stopped');
     if (this.asleep) return this._rest(c);
-    // The engine keeps one prepared transaction, so an open send review goes first.
+    // the engine holds one prepared transaction
     if (w.prepared && Date.now() - w.prepared.at < REVIEW_TTL) return this._next(c, this.waitMs);
     c.sending = false;
     let txs;
     try {
-      if (c.current || c.failures) await w._connect(w.nodeUrl);   // the link may be minutes old
+      if (c.current || c.failures) await w._connect(w.nodeUrl);
       const ready = c.current || await c.build();
       if (this.run !== c) return;
       if (!ready) return this._end(c, 'done');
@@ -232,7 +210,7 @@ class Combine {
       const why = text(e);
       if (c.sending) {
         c.sending = false;
-        if (!isDecoyRefusal(e)) return this._end(c, 'unsure', why);   // it may be out: never try again
+        if (!isDecoyRefusal(e)) return this._end(c, 'unsure', why);   // may be out: never retry
         try { c.smaller(c.current.inputs); } catch (f) { return this._end(c, 'error', text(f)); }
         w.log('combine: the node refused the batch, making smaller ones');
         return this._next(c);
@@ -244,13 +222,13 @@ class Combine {
       w.log('combine problem, trying again: ' + why);
       return this._next(c, this.retryMs * c.failures);
     }
-    if (this.run !== c) return;          // deleted meanwhile
+    if (this.run !== c) return;          // wallet closed or deleted
     c.sentBatch(txs);
     try { await w._persist(); } catch (e) { w.log('combine: not saved yet: ' + text(e)); }
     if (this.run !== c) return;
     c.sending = false;
     this._event(c, 'batch');
-    this._next(c, this.waitMs);          // lets the page read the new balance first
+    this._next(c, this.waitMs);
   }
 
   _end(c, state, why = '') {
@@ -268,7 +246,7 @@ class Combine {
     };
     if (state === 'unsure' && c.current && c.current.hash) e.unsure = c.current.hash;
     this.onEvent(e);
-    if (!this.w.wiped) this.w.emit(e);   // the page may already show another wallet
+    if (!this.w.wiped) this.w.emit(e);
   }
 }
 

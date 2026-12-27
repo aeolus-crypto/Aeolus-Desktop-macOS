@@ -131,7 +131,7 @@ test('a copied seed is cleared after 30 seconds, and only while it is still on t
   t.mock.timers.tick(1); await settle();
   assert.strictEqual(clipboard.text, '');
 
-  clipboard.writeText = (s) => { clipboard.text = s; };   // Electron 43 returns nothing
+  clipboard.writeText = (s) => { clipboard.text = s; };
   assert.strictEqual(copySensitive({ text: 'address', kind: 'addr' }), true);
   assert.strictEqual(clipboard.text, 'address');
   clipboard.writeText = () => { throw new Error('busy'); };

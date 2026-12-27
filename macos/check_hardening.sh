@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Checks a built macOS binary (aeolus-engine, tor) for the hardening the release needs. Exit 1 if a
-# required property is missing. Uses Xcode's otool, nm and lipo.
-# Usage: macos/check_hardening.sh <binary> <arm64|x86_64> [minimum macOS, default 13.0]
 set -uo pipefail
 B="${1:?usage: $0 binary arch [min-macos]}"; A="${2:?arch}"; MIN="${3:-13.0}"
 [ -f "$B" ] || { echo "no such file: $B" >&2; exit 2; }
@@ -23,7 +20,7 @@ rp="$(awk '/LC_RPATH/{f=1} f&&/ path /{print $2; f=0}' <<<"$L")"
 if [ -z "$rp" ]; then ok "no LC_RPATH"
 elif grep -qv '^@loader_path' <<<"$rp"; then bad "LC_RPATH outside @loader_path: $rp"
 else ok "LC_RPATH only under @loader_path ($rp)"; fi
-# Every library must be macOS's own or bundled next to the binary: never Homebrew/MacPorts paths.
+# never Homebrew's or MacPorts' libraries
 other="$(otool -L "$B" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/|@loader_path/)')"
 [ -z "$other" ] && ok "links only system libraries (or @loader_path)" || bad "links outside the system: $other"
 U="$(nm -u "$B" 2>/dev/null)"

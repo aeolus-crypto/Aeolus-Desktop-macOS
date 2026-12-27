@@ -154,8 +154,6 @@ int zios_wallet_close(zios_wallet* w, int save, char** err) {
 }
 
 #if defined(__APPLE__) && defined(__aarch64__)
-// RandomX's ARM64 JIT calls __clear_cache, which Apple's toolchains do not provide on iOS.
-// The wallet never runs RandomX; this keeps the link complete.
 void __clear_cache(void* start, void* end) {
   sys_icache_invalidate(start, static_cast<char*>(end) - static_cast<char*>(start));
 }

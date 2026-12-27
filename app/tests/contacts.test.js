@@ -7,7 +7,7 @@ const TIP = 'ZEPHYR3E2UhHa4tqXWs3DBHpRbQBDrX8p4eK6F3R4iozWH4zBJeG2LicLtejgizbMW3
 
 test('Tip Developer is built in, survives deletion and replaces the earlier built-in contacts', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'www/desktop/desktop.js'), 'utf8');
-  const code = src.slice(src.indexOf('function abDefault()'), src.indexOf('// Show the onion node as'));
+  const code = src.slice(src.indexOf('function abDefault()'), src.indexOf('  function ', src.indexOf('window.abStore')));
   const friend = { n: 'Friend', a: 'ZEPHYRfriend' };
   let saved = [{ n: 'Developer', a: 'ZEPHYR2GA22RuEDYd9PeNZb2jQhxxbXD' }, { n: 'Developer Tip', a: 'ZEPHYR38oDGYLyrSoYdbCKQnZkKf6UoV' }, friend];
   const window = { abLoad: () => saved, abStore: (l) => { saved = l; } };

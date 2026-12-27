@@ -5,8 +5,6 @@
     return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ZephyrWallet;
   }
 
-  // One listener for the life of the page: index.html makes a new "worker" after a delete and import, and a second
-  // listener would count every balance event twice.
   var sink = null, listenerReady = null;
   function ensureListener(P) {
     if (!listenerReady) {
@@ -64,7 +62,6 @@
             function (e)   { if (!alive) return; onmessage({ data: { type: 'error',  id: m.id, cmd: m.cmd, message: (e && e.message) || String(e) } }); }
           );
       },
-      // Called on delete and on recovery. Closing saves the wallet; deleting also wipes its files.
       terminate: function () {
         alive = false;
         if (sink === onmessage) sink = null;
