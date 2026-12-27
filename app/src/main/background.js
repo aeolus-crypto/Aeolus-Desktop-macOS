@@ -107,7 +107,7 @@ class PaymentAlerts {
 
   get silent() { return this.quiet > 0 || this.restoring || this.catchingUp; }
 
-  onEvent(e) {
+  onEvent(e, quiet = false) {
     if (!e || !e.type) return;
     if (e.type === 'progress') {
       const span = (e.endHeight || 0) - (e.startHeight || 0);
@@ -126,7 +126,7 @@ class PaymentAlerts {
     if (e.type !== 'outputReceived') return;
     const id = this._id(e.txid);
     if (this._seen.has(id) || this._own.has(id)) return;
-    if (this.silent) { this._seen.add(id); this._dirty(); return; }
+    if (this.silent || quiet) { this._seen.add(id); this._dirty(); return; }
     this.pending.set(e.txid, true);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.debounce);

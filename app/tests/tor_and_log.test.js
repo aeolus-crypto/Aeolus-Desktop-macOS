@@ -173,5 +173,5 @@ test('a stop that the engine missed is repeated, and a queued node change uses t
   await w.stopSyncing();
   await sync; await last;
   assert.strictEqual(stops, 2);
-  assert.deepStrictEqual(used, ['https://new', 'https://new']);
+  assert.deepStrictEqual(used, ['https://old', 'https://new']);
 });

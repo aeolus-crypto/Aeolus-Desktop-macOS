@@ -59,7 +59,7 @@ function setUp() {
   const pins = new SealedStore(sealer, 'pins');
   const vault = new SealedStore(sealer, 'vault');
   const secure = new SealedStore(sealer, 'web');
-  const engine = new Engine(path.join(BIN, 'aeolus-engine'), { log });
+  const engine = new Engine(path.join(BIN, 'aeolus-engine'), { log, folder: path.join(platform.paths.data, 'zephyr') });
   const gateway = new Gateway({ autoTrust: true,
     tor, pins, getTorMode: torMode, log,
     allowedPids: () => [process.pid, engine.proc && engine.proc.pid],
@@ -83,10 +83,10 @@ function setUp() {
   try { wallet.restoreHeld(); } catch (e) { log('restore after a PIN change: ' + e.message); }
   ctx = { sget, platform, sealer, secure, settings, auth, tor, gateway, engine, wallet, torMode };
   if (keyringOk && torMode() === 'all') tor.start();
-  setUpBackground(sget, sealer, engine, wallet);
+  setUpBackground(sget, sealer, wallet);
 }
 
-function setUpBackground(sget, sealer, engine, wallet) {
+function setUpBackground(sget, sealer, wallet) {
   const alertStore = new SealedStore(sealer, 'alerts');
   wallet.stores.push(alertStore);
   const alerts = new PaymentAlerts({
@@ -105,7 +105,7 @@ function setUpBackground(sget, sealer, engine, wallet) {
     log,
     onStatus: updateTray,
   });
-  engine.on('wallet', (e) => { alerts.onEvent(e); bg.noteProgress(e); });
+  wallet.onEvent = (e, quiet) => { alerts.onEvent(e, quiet); bg.noteProgress(e); };
   const autoLock = new AutoLock({ idleMinutes: () => prefs().lockIdleMin, isLocked, lock: (why) => lockNow(why), log });
   Object.assign(ctx, { alerts, bg, autoLock });
 }
@@ -264,6 +264,13 @@ ipcMain.handle('zw', async (e, method, args) => {
   const f = Object.prototype.hasOwnProperty.call(ZW_METHODS, method) && ZW_METHODS[method];
   if (!f) throw new Error('Unknown: ' + method);
   return f(ctx.wallet, args && typeof args === 'object' ? args : {});
+});
+
+// asked by the lock screen, so it is always up to date
+ipcMain.on('needs-pin', (e) => {
+  let needed = false;
+  try { needed = fromOurPage(e) && ctx.wallet.needsPin; } catch (_) {}
+  e.returnValue = needed;
 });
 
 const KEY_RE = /^[A-Za-z0-9_]{1,64}$/;

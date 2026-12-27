@@ -13,27 +13,28 @@ const fakePlatform = { seal: (b) => Buffer.from(b).map((x) => x ^ 0x5a), unseal:
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-ks-'));
 const PIN = '258147', NEW_PIN = '369258';
 
+// keeps the password in the wallet file, as the real one does in its own way
 class FakeEngine extends EventEmitter {
   constructor() { super(); this.passwords = []; this.wallet = null; }
   async call(m, p = {}) {
     if (m === 'selftest') return { ok: true };
-    if (m === 'create') { const c = JSON.parse(p.config); this.passwords.push(c.password); this.wallet = { pw: c.password }; return {}; }
-    if (m === 'open_data') {
+    if (m === 'create') { this.passwords.push(p.password); this.wallet = { pw: p.password }; fs.writeFileSync(p.file, JSON.stringify(this.wallet)); return {}; }
+    if (m === 'open') {
       this.passwords.push(p.password);
-      const saved = JSON.parse(Buffer.from(p.keys, 'base64').toString());
-      if (saved.pw !== p.password) throw new Error('invalid password');
+      if (JSON.parse(fs.readFileSync(p.file, 'utf8')).pw !== p.password) throw Object.assign(new Error('wrong password'), { answered: true, code: 9 });
       this.wallet = { pw: p.password };
       return {};
     }
-    if (m === 'get_data') {
-      const blob = Buffer.from(JSON.stringify({ pw: p.password })).toString('base64');
-      return { keys: blob, cache: blob };
-    }
+    if (m === 'sync') return { height: 10, daemonHeight: 10, fetched: 0, rolledBack: 0, cancelled: false, done: true };
+    if (m === 'node') return { height: 10, daemonHeight: 10, restoreHeight: 1, error: '' };
+    if (m === 'tx_history') return { txs: [] };
+    if (m === 'balances') return { total: {}, unlocked: {} };
     if (m === 'info') return { address: 'ZEPHYR_ADDR', viewKey: 'VK', viewOnly: false };
     if (m === 'close') { this.wallet = null; return {}; }
     return { ok: true };
   }
 }
+const gateway = () => ({ localBase: async (u) => u, post: async () => ({ body: '{"result":{"height":10,"synchronized":true}}' }) });
 
 function make(dir) {
   const sealer = new Sealer(path.join(dir, 'secure'), fakePlatform);
@@ -42,7 +43,7 @@ function make(dir) {
   const web = new SealedStore(sealer, 'web');
   const engine = new FakeEngine();
   const w = new WalletPlugin({
-    engine, gateway: { localBase: async () => '' }, tor: null, auth: new NativeAuth(authStore),
+    engine, gateway: gateway(), tor: null, auth: new NativeAuth(authStore),
     vault, dataDir: dir, emit: () => {}, log: () => {}, sealer, page: web, stores: [authStore, vault, web],
   });
   return { w, engine, vault, sealer, web };
@@ -52,6 +53,7 @@ async function setUpWallet(dir) {
   const a = make(dir);
   assert.ok(a.w.enrollSendPin({ pin: PIN, oldPin: '' }).ok);
   await a.w.openWallet({ config: { mnemonic: 'seed words', restoreHeight: 1 } });
+  await a.w.sync();
   await a.w.shutdown();
   return a;
 }
@@ -92,7 +94,7 @@ test('native unlock limiter: counted before the check, locks at 5, wipes on the 
   assert.strictEqual((await s2.w.unlock({ pin: PIN })).reason, 'locked');
   s2.w.guard.s.set('u_fails', 9); s2.w.guard.s.set('u_lock_until', 0);
   assert.strictEqual((await s2.w.unlock({ pin: '000111' })).reason, 'wiped');
-  assert.ok(!fs.existsSync(path.join(dir, 'zephyr', 'keys.bin')));
+  assert.ok(!fs.existsSync(path.join(dir, 'zephyr', 'wallet.zph')));
   assert.strictEqual(make(dir).vault.get('wallet_password_wrapped'), null);
 });
 
@@ -242,7 +244,7 @@ test('a sync that was still waiting does not start after a stop', async () => {
   const closed = w.closeWallet();
   engine.call = ((call) => function (m, p) { assert.notStrictEqual(m, 'sync'); return call.call(this, m, p); })(engine.call);
   release();
-  assert.deepStrictEqual(await s, { ok: true });
+  assert.strictEqual((await s).ok, true);
   await closed;
 });
 
@@ -250,7 +252,7 @@ test('an engine crash while opening keeps the wallet files; a second one rebuild
   const { w, engine } = await setUpWallet(tmp());
   await w.unlock({ pin: PIN });
   const call = engine.call;
-  engine.call = async function (m, p) { if (m === 'open_data') throw new Error('Wallet engine stopped'); return call.call(this, m, p); };
+  engine.call = async function (m, p) { if (m === 'open') throw new Error('Wallet engine stopped'); return call.call(this, m, p); };
   const open = () => w.openWallet({ config: { mnemonic: 'seed words' } });
   await assert.rejects(open(), /stopped/);
   assert.ok(w.hasWallet);
@@ -335,27 +337,16 @@ test('deleting removes copies left by a crash; a failed rebuild keeps the wallet
   const dir = tmp();
   const { w, vault } = await setUpWallet(dir);
   await w.unlock({ pin: PIN });
-  await assert.rejects(w.openWallet({ config: { primaryAddress: 'x' }, expectAddress: 'other' }), /No wallet keys/);
-  assert.ok(w.hasWallet);
-  const left = [path.join(dir, 'zephyr', 'keys.bin.0a1b.tmp'), path.join(dir, 'zephyr', 'cache.bin.0a1b.tmp'), vault.file + '.0a1b.tmp'];
+  const before = fs.readFileSync(w.walletFile);
+  await assert.rejects(w.openWallet({ config: { primaryAddress: 'x' }, expectAddress: 'other' }), /could not be read/);
+  await assert.rejects(w.openWallet({ config: { mnemonic: 'seed words' }, expectAddress: 'other' }), /different address/);
+  assert.deepStrictEqual(fs.readFileSync(w.walletFile), before);
+  assert.strictEqual(w.scan, null, 'a finished wallet stays finished');
+  const left = ['wallet.zph.0a1b.tmp', 'wallet.zph.lock', 'wallet.zph.old', 'keys.bin', 'cache.bin', 'cache.bin.0a1b.tmp', 'keys-1.lock'].map((n) => path.join(dir, 'zephyr', n)).concat(vault.file + '.0a1b.tmp');
   for (const f of left) fs.writeFileSync(f, 'x');
   await w.wipe();
   assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'zephyr')), []);
   for (const f of left) assert.ok(!fs.existsSync(f), f);
-});
-
-test('a wallet the engine would refuse to open again is not saved over the good copy', async () => {
-  const cpp = fs.readFileSync(path.join(__dirname, '..', '..', 'engine', 'aeolus_engine_main.cpp'), 'utf8');
-  assert.match(cpp, /kMaxKeysB64 = 1u << 20;/);
-  assert.match(cpp, /kMaxCacheB64 = 62u << 20;/);
-  const { w, engine } = await setUpWallet(tmp());
-  await w.unlock({ pin: PIN });
-  await w.openWallet({ config: { mnemonic: 'seed words' } });
-  const good = fs.readFileSync(w.cacheFile);
-  const call = engine.call;
-  engine.call = async function (m, p) { return m === 'get_data' ? { keys: 'AAAA', cache: 'A'.repeat((62 << 20) + 4) } : call.call(this, m, p); };
-  await w.closeWallet();
-  assert.deepStrictEqual(fs.readFileSync(w.cacheFile), good);
 });
 
 test('writeAtomic writes everything when the system writes in small pieces', () => {
@@ -390,55 +381,44 @@ test('a key file the Keychain can no longer open is reported, and a reset makes 
   assert.equal(web.get('a'), null);
 });
 
-function slowScan(engine, method, connectMs, scanMs) {
-  const call = engine.call;
-  let running = false, end = null;
-  engine.scans = 0;
-  engine.call = async function (m, p) {
-    if (m === 'stop_syncing') { if (running) end(); return {}; }
-    if (m !== method) return call.call(this, m, p);
-    engine.scans++;
-    await new Promise((r) => setTimeout(r, connectMs));
-    return new Promise((resolve) => {
-      let t = null;
-      end = () => { clearTimeout(t); running = false; resolve({ fetched: 5, height: 10 }); };
-      running = true;
-      t = setTimeout(end, scanMs);
-    });
-  };
-}
-
-test('a stop sent while the engine is still connecting ends the sync and the rescan', async () => {
-  for (const [method, run] of [['sync', (w) => w.sync()], ['rescan', (w) => w.rescanWallet({ height: 1 })]]) {
-    const { w, engine } = await setUpWallet(tmp());
-    await w.unlock({ pin: PIN });
-    await w.openWallet({ config: { mnemonic: 'seed words' } });
-    slowScan(engine, method, 60, 3000);
-    w.stopRepeat = 20;
-    const start = Date.now(), done = run(w);
-    await new Promise((r) => setTimeout(r, 20));
-    assert.strictEqual(engine.scans, 1);
-    await w.stopSyncing();
-    await done;
-    assert.ok(Date.now() - start < 1500, method + ' went on after the stop');
-  }
-});
-
-test('a long sync is saved while it runs, not only at the end', async () => {
+test('a stop sent while the engine is still connecting ends the sync, and no further step is made', async () => {
   const { w, engine } = await setUpWallet(tmp());
   await w.unlock({ pin: PIN });
   await w.openWallet({ config: { mnemonic: 'seed words' } });
-  slowScan(engine, 'sync', 1, 1000);
-  w.stopRepeat = 20; w.saveEvery = 100;
-  let saves = 0;
-  const persist = w._persist;
-  w._persist = function () { saves++; return persist.call(this); };
+  const call = engine.call;
+  let end = null, steps = 0;
+  engine.call = async function (m, p) {
+    if (m === 'stop_syncing') { if (end) end({ height: 10, daemonHeight: 99, fetched: 5, rolledBack: 0, cancelled: true, done: true }); return {}; }
+    if (m !== 'sync') return call.call(this, m, p);
+    steps++;
+    await new Promise((r) => setTimeout(r, 60));      // a stop before this has no effect in the engine
+    return new Promise((r) => { end = r; });
+  };
+  w.stopRepeat = 20;
   const done = w.sync();
-  await new Promise((r) => setTimeout(r, 500));
-  assert.ok(saves >= 2, 'saved ' + saves + ' times');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(steps, 1);
   await w.stopSyncing();
   assert.strictEqual((await done).ok, true);
-  const scans = engine.scans;
-  await new Promise((r) => setTimeout(r, 150));
-  assert.strictEqual(engine.scans, scans, 'a stop ends it for good');
+  assert.strictEqual(steps, 1);
+});
+
+test('making and restoring keys never leaves key files behind, also after a crash', async () => {
+  const dir = tmp();
+  const { w, engine } = await setUpWallet(dir);
+  const call = engine.call;
+  engine.call = async function (m, p) {
+    if (m !== 'keys') return call.call(this, m, p);
+    for (const n of ['', '.lock', '.ab.tmp']) fs.writeFileSync(p.file + n, 'x');
+    if (p.phrase) throw new Error('Wallet engine stopped');
+    return { ok: true };
+  };
+  const keyFiles = () => fs.readdirSync(w.dir).filter((n) => n.startsWith('keys-'));
+  await w.createKeys();
+  assert.deepStrictEqual(keyFiles(), []);
+  await assert.rejects(w.restoreKeys({ phrase: 'a b' }), /stopped/);
+  assert.deepStrictEqual(keyFiles(), []);
+  fs.writeFileSync(path.join(w.dir, 'keys-left.lock'), 'x');
+  make(dir);
+  assert.deepStrictEqual(keyFiles(), []);
 });

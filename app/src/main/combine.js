@@ -7,9 +7,10 @@ const BATCH = 120;
 const ASSETS = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const REVIEW_TTL = 180_000;
 const MAX_FAILURES = 3;
+const UNCERTAIN = new Set([16, 20]);   // error numbers of the engine: it may be out
 
 const text = (e) => String((e && e.message) || e);
-const isDecoyRefusal = (e) => /anity check failed/.test(text(e));
+const isDecoyRefusal = (e, c) => e.code === 16 && !!c && !!c.hash && text(e).includes(c.hash) && /anity check failed/.test(text(e));
 const sum = (a) => a.reduce((x, y) => x + y, 0n);
 const max = (a, b) => (a > b ? a : b);
 
@@ -51,7 +52,8 @@ class Combiner {
     try {
       p = await this.call('prepare_combine', { asset: this.asset, max: most, ...(this.limit ? { below: String(this.limit) } : {}) });
     } catch (e) {
-      if (isDecoyRefusal(e)) { this.smaller(Math.min(most, small.length)); return this.build(); }
+      const tried = Math.min(most, small.length);
+      if (/too big/.test(text(e)) && tried > 12) { this.size = Math.floor(tried / 2); this.resized = true; return this.build(); }
       if (/Nothing to combine/.test(text(e))) return false;
       if (/cannot pay for itself/.test(text(e))) {
         if (this.sent) return false;
@@ -116,10 +118,10 @@ class Combine {
     return w._serial(async () => {
       if (this.running) throw new Error('Your coins are already being combined');
       await w._clearPrepared();
-      if (!w.open) throw new Error('No wallet');
-      if (nodeUrl) await w._connect(nodeUrl);
+      w._ready();
+      await w._connect(nodeUrl || w.nodeUrl);
       const c = new Combiner((m, p) => this._call(m, p), asset);
-      if (!(await c.build())) return { token: 'none', fee: '0', amount: '0', inputs: 0, coins: c.coins, batches: 0 };
+      if (!(await w._busy(() => c.build()))) return { token: 'none', fee: '0', amount: '0', inputs: 0, coins: c.coins, batches: 0 };
       c.refusals = 0;
       c.token = crypto.randomBytes(16).toString('hex');
       c.at = Date.now();
@@ -173,7 +175,7 @@ class Combine {
 
   _call(m, p) {
     if (this.w.wiped) throw new Final('The wallet was closed');
-    return this.w.engine.call(m, p);
+    return this.w._call(m, p);
   }
 
   _next(c, ms = 0) {
@@ -198,8 +200,8 @@ class Combine {
     c.sending = false;
     let txs;
     try {
-      if (c.current || c.failures) await w._connect(w.nodeUrl);
-      const ready = c.current || await c.build();
+      await w._connect(w.nodeUrl, { fresh: c.failures > 0, timeout: c.failures > 1 ? 180 : 0 });
+      const ready = c.current || await w._busy(() => c.build());
       if (this.run !== c) return;
       if (!ready) return this._end(c, 'done');
       if (this.asleep) return this._rest(c);
@@ -210,10 +212,18 @@ class Combine {
       const why = text(e);
       if (c.sending) {
         c.sending = false;
-        if (!isDecoyRefusal(e)) return this._end(c, 'unsure', why);   // may be out: never retry
-        try { c.smaller(c.current.inputs); } catch (f) { return this._end(c, 'error', text(f)); }
-        w.log('combine: the node refused the batch, making smaller ones');
-        return this._next(c);
+        const refused = isDecoyRefusal(e, c.current);
+        if (refused || !e.answered || UNCERTAIN.has(e.code)) {
+          // the engine keeps the coins of a refused batch until it is abandoned
+          let freed = false;
+          if (refused) { try { await this._call('abandon', { txid: c.current.hash }); freed = true; } catch (f) { w.log('combine: refused coins not freed: ' + text(f)); } }
+          if (this.run !== c) return;
+          if (!freed) return this._end(c, 'unsure', why);   // may be out: never retry
+          try { c.smaller(c.current.inputs); } catch (f) { return this._end(c, 'error', text(f)); }
+          w.log('combine: the node refused the batch, making smaller ones');
+          return this._next(c);
+        }
+        c.current = null;   // nothing was sent
       }
       if (c.current) { try { await w.engine.call('discard_prepared'); } catch (_) {} }
       c.current = null;
@@ -224,8 +234,6 @@ class Combine {
     }
     if (this.run !== c) return;          // wallet closed or deleted
     c.sentBatch(txs);
-    try { await w._persist(); } catch (e) { w.log('combine: not saved yet: ' + text(e)); }
-    if (this.run !== c) return;
     c.sending = false;
     this._event(c, 'batch');
     this._next(c, this.waitMs);

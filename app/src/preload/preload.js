@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('Capacitor', {
 const sh = (cmd, arg) => call('shell', cmd, arg);
 
 contextBridge.exposeInMainWorld('Android', {
+  needsPinUnlock: () => ipcRenderer.sendSync('needs-pin') === true,
   copySensitive: (t, kind) => { if (!t) return false; sh('copySensitive', { text: String(t), kind: kind === 'seed' ? 'seed' : 'addr' }); return true; },
   clearWalletCache: () => sh('clearWalletCache'),
   emailDebugLog: (t) => sh('emailDebugLog', String(t || '')),

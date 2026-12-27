@@ -374,6 +374,7 @@ textarea{resize:none;line-height:1.65}
       <div style="font-size:12px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase">Secure Wallet</div>
     </div>
     <div class="label" id="pinlabel" style="margin:0">Enter your PIN</div>
+    <div id="pin-setup-note" style="display:none;font-size:13px;color:var(--muted);line-height:1.5;text-align:center;max-width:340px;margin:0 auto">This version has a new wallet engine. Unlock it as usual. Your wallet is then scanned one time, which can take a while. Your coins, addresses and seed phrase stay the same.</div>
     <div class="pds" id="pindots">
       <div class="pd" id="pd0"></div><div class="pd" id="pd1"></div><div class="pd" id="pd2"></div>
       <div class="pd" id="pd3"></div><div class="pd" id="pd4"></div><div class="pd" id="pd5"></div>
@@ -592,11 +593,6 @@ textarea{resize:none;line-height:1.65}
       <div style="flex:1"><div style="font-size:15px;font-weight:600">Payment Alerts</div><div id="payalerts-sub" style="font-size:12px;color:var(--muted);margin-top:2px">Needs Background Sync</div></div>
       <div id="payalerts-dot" style="width:36px;height:20px;border-radius:10px;background:var(--dim);position:relative;transition:.3s;flex-shrink:0"><div id="payalerts-knob" style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;transition:.3s"></div></div>
     </div>
-    <div class="si2" onclick="toggleHistSrc()">
-      <div class="sii" style="background:rgba(54,207,149,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#36cf95" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></div>
-      <div style="flex:1"><div style="font-size:15px;font-weight:600">History from Wallet Records</div><div id="histsrc-sub" style="font-size:12px;color:var(--muted);margin-top:2px">Off · history built from balance changes</div></div>
-      <div id="histsrc-dot" style="width:36px;height:20px;border-radius:10px;background:var(--dim);position:relative;transition:.3s;flex-shrink:0"><div id="histsrc-knob" style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;transition:.3s"></div></div>
-    </div>
     <div class="si2" onclick="emailDebugLog()">
       <div class="sii" style="background:rgba(99,72,255,0.12)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></div>
       <div style="flex:1"><div style="font-size:15px;font-weight:600">Email Debug Log</div><div style="font-size:12px;color:var(--muted);margin-top:2px">Opens your mail app · to aeoluswallet@protonmail.com</div></div>
@@ -609,7 +605,7 @@ textarea{resize:none;line-height:1.65}
     </div>
     <div class="sp3"></div>
     <div style="font-size:11px;color:var(--muted);text-align:center">Aeolus Wallet · ZPH · ZSD · ZRS · ZYS</div>
-    <div id="app-version" style="font-size:11px;color:var(--muted);text-align:center;margin-top:4px">Aeolus Wallet v1.3.2</div>
+    <div id="app-version" style="font-size:11px;color:var(--muted);text-align:center;margin-top:4px">Aeolus Wallet v1.4.0</div>
   </div>
 </div>
 
@@ -1014,7 +1010,6 @@ function loadSyncInterval(){
   _bgSyncEnabled = localStorage.getItem('zw_bg_sync2') === '1';
   _payAlertsOn = localStorage.getItem('zw_pay_alerts') !== '0';
   updateBgSyncUI();
-  try{ updateHistSrcUI(); }catch(e){}
 }
 var _bgSyncBusy = false;
 function _bgPlugin(){ var P = (typeof _zwPlugin === 'function') ? _zwPlugin() : null; return (P && typeof P.startBackgroundSync === 'function') ? P : null; }
@@ -1026,11 +1021,6 @@ async function toggleBgSync(){
     if(!W.wallet){ toast('Open your wallet first', 2500); return; }
     _bgSyncBusy = true;
     try{
-      if(!_histFromWallet()){
-        try{ localStorage.setItem(_HIST_LEGACY_KEY, JSON.stringify(W.transactions || [])); }catch(e){}
-        try{ localStorage.setItem(_HIST_SRC_KEY, 'wallet'); }catch(e){}
-        try{ updateHistSrcUI(); _rebuildHistoryFromWallet().then(function(ok){ if(ok){ save(); renderRecentTxs(); renderAllTxs(); } }).catch(function(){}); }catch(e){}
-      }
       try{ if(P.setPaymentAlerts) await P.setPaymentAlerts({ enabled: _payAlertsOn }); }catch(e){}
       await P.startBackgroundSync({ fromNow: true });
       _bgSyncEnabled = true;
@@ -1170,7 +1160,7 @@ function _buildDebugLog(){
   }
   return _pvRedact(info);
 }
-var AEOLUS_BUILD = 'Aeolus Wallet v1.3.2';
+var AEOLUS_BUILD = 'Aeolus Wallet v1.4.0';
 async function emailDebugLog(){
   var info = _buildDebugLog();
   var bgSection = '';
@@ -2301,7 +2291,10 @@ function _pinFailFeedback(prefix, dotsId, labelId, clearBuf){
   }, 800);
 }
 
+function _needsPinSetup(){ try{ return !!(window.Android && Android.needsPinUnlock && Android.needsPinUnlock()); }catch(e){ return false; } }
 function initPinLockUI(){
+  var note = document.getElementById('pin-setup-note');
+  if(note) note.style.display = _needsPinSetup() ? 'block' : 'none';
   var kp = document.getElementById('pin-keypad'), dots = document.getElementById('pindots');
   if(kp) kp.style.display=''; if(dots) dots.style.display='';
   _showDots('pd', _pinLen());
@@ -2917,13 +2910,14 @@ var _MAX_SYNC_RETRIES = 5;
 function _formatWalletError(rawMsg){
   var msg = String(rawMsg || 'Operation failed');
   var low = msg.toLowerCase();
-  if(low.includes('cannot split conversion') || low.includes('would be too large'))
+  if(low.includes('would be too big'))
     return 'Too many small coins for one transaction. Press Combine Coins on the Swap page, wait about 20 minutes, then try again. Or use a smaller amount.';
   if(low.includes('wallet is closed')) return 'Wallet was closed — reopen or retry sync';
   if(low.includes('reserve ratio not satisfied')) return 'Conversion temporarily unavailable: Zephyr reserve ratio rule is not currently satisfied';
   if(low.includes('at most 4 decimal places')) return 'Conversions support at most 4 decimal places — lower precision and try again';
   if(low.includes('not a valid tx type')) return 'Unsupported conversion pair — valid pairs are ZPH↔ZSD, ZPH↔ZRS, and ZSD↔ZYS';
   if(low.includes('no such node')) return 'Node unreachable — select another in Settings';
+  if(low.indexOf('daemon: ') === 0) return 'The node did not answer. Try again or choose another node in Settings';
   if(low.includes('no node configured')) return 'No node — go to Settings → Node';
   if(low.includes('non-json') || low.includes('empty response')) return 'Node returned bad response — try another node';
   return msg;
@@ -2996,7 +2990,9 @@ async function openFullWallet() {
       console.log('[WORKER] View-only wallet, restoreH='+restoreH);
     }
     _wSyncStartBals = {ZPH:0, ZSD:0, ZRS:0, ZYS:0}; _wSyncStartTot = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-    await _wCmd('openWallet', {config:_cfg});
+    _cfg.subaddresses = _subStore().list.reduce(function(m, x){ return Math.max(m, x.i); }, 0);
+    var _opened = await _wCmd('openWallet', {config:_cfg});
+    if(_opened && _opened.scanning) toast('Your wallet is being scanned. Until that is finished you see your last known balance.', 8000);
     _walletOpen = true;
     _listenerRegistered = false;
     _connectedDaemonUrl = '';
@@ -3107,6 +3103,7 @@ function _wOnMessage(ev){
     return;
   }
 
+  if(d.type === 'busy'){ _lastSyncProgressAt = Date.now(); return; }
   if(d.type === 'progress'){
     if(_syncAbort && !_rescanBusy) return;
     if((d.height || 0) !== W.scanHeight) _lastSyncProgressAt = Date.now();
@@ -3270,6 +3267,15 @@ async function doBlockchainSync(){
             try{ toast('This node is still catching up — balances may be behind. Try Auto Pick Best.', 5000); }catch(e){}
           }
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after sync'); return; }
+          if(_syncRes && _syncRes.unfinished && !_syncAbort){
+            console.log('[SYNC] the scan is not finished yet, going on');
+            if(_nodeSyncing) setNet('warn', 'Node syncing…'); else setNet('sync', 'Syncing...');
+            clearTimeout(_nextSyncTimer);
+            _nextSyncTimer = setTimeout(function(){
+              if(!_syncAbort && !_locked && !_syncing && W.wallet){ startSyncUI(); doBlockchainSync().finally(stopSyncUI); }
+            }, 5000);
+            return;
+          }
 
           if(_syncAbort){
             var _abortTxs = Object.values(_wSyncTxMap);
@@ -3523,6 +3529,8 @@ function _isUncertainRelayErr(e){
 }
 // it may be out: a retry would pay twice
 async function _verifyPostRelayError(err, optTx, asset, amt, prep){
+  var why = String((err && err.message) || err);
+  if(/broadcast status uncertain/i.test(why)) return { status: 'uncertain', hash: (/\b[0-9a-f]{64}\b/.exec(why) || [])[0] };
   try{
     _nTxMeta = null;
     var meta = await _withTimeout(_nativeTxMeta(0), 6000);
@@ -3543,7 +3551,6 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     }
   }catch(_){}
   if(_isUncertainRelayErr(err)) return { status: 'uncertain' };
-  if(/failed to commit/i.test(String((err && err.message) || err))) return { status: 'uncertain' };
   return { status: 'failed' };
 }
 async function _scPrepare(cfgObj, sweep, combine){
@@ -3869,6 +3876,7 @@ async function _executeSend(){
     }
     if(_postCheck.status === 'uncertain'){
       // a retry could pay twice
+      _setOptHash(_optTx, _postCheck.hash);
       _sendMax = null;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
       var _uMsg = _UNCERTAIN_MSG;
@@ -4120,38 +4128,7 @@ async function _swapReserveCheck(from, to){
   return { block: bad.length > 0, msg: what + ' ' + need + ' (now ' + pct + ').' };
 }
 
-var _HIST_SRC_KEY = 'zw_hist_src', _HIST_LEGACY_KEY = 'zw_hist_legacy';
-function _histFromWallet(){ try{ return localStorage.getItem(_HIST_SRC_KEY) === 'wallet'; }catch(e){ return false; } }
-function updateHistSrcUI(){
-  var on = _histFromWallet();
-  var dot = document.getElementById('histsrc-dot'), knob = document.getElementById('histsrc-knob'), sub = document.getElementById('histsrc-sub');
-  if(dot) dot.style.background = on ? 'var(--accent)' : 'var(--dim)';
-  if(knob) knob.style.left = on ? '18px' : '2px';
-  if(sub) sub.textContent = on ? 'On · exact records from the wallet' : 'Off · history built from balance changes';
-}
-async function toggleHistSrc(){
-  if(_histFromWallet() && _bgSyncEnabled){
-    toast('Background Sync needs this — turn Background Sync off first', 3500);
-    return;
-  }
-  if(_histFromWallet()){
-    try{ localStorage.removeItem(_HIST_SRC_KEY); }catch(e){}
-    try{
-      var bak = JSON.parse(localStorage.getItem(_HIST_LEGACY_KEY) || 'null');
-      if(Array.isArray(bak) && !(W.transactions || []).length) W.transactions = normTxList(bak);
-      localStorage.removeItem(_HIST_LEGACY_KEY);
-    }catch(e){}
-    save(); try{ renderRecentTxs(); renderAllTxs(); }catch(e){}
-    updateHistSrcUI(); toast('History: back to the old list', 2500);
-    return;
-  }
-  try{ localStorage.setItem(_HIST_LEGACY_KEY, JSON.stringify(W.transactions || [])); }catch(e){}
-  try{ localStorage.setItem(_HIST_SRC_KEY, 'wallet'); }catch(e){}
-  updateHistSrcUI();
-  var ok = false;
-  try{ ok = await _rebuildHistoryFromWallet(); }catch(e){}
-  toast(ok ? 'History rebuilt from wallet records' : 'History will rebuild from wallet records after the next sync', 3500);
-}
+function _histFromWallet(){ return true; }
 function _buildWalletHistory(list, prevRows, nowSec){
   var key = _v2Name;
   nowSec = nowSec || Math.floor(Date.now()/1000);
@@ -4992,8 +4969,8 @@ async function doRescan(fromZero){
   if(_canRebuild){
     try{ await Android.clearWalletCache(); }
     catch(e){ toast('Could not rescan: ' + ((e && e.message) || 'error'), 5000); _syncAbort = false; resumeBackgroundSync(); return; }
-    W.wallet.restoreHeight = h;
-    console.log('[RESCAN] fallback: stored wallet removed, rebuilding from the seed at block '+h+' (restoreHeight now '+W.wallet.restoreHeight+')');
+    _lowerStart(h);
+    console.log('[RESCAN] fallback: stored wallet removed, rebuilding from the seed at block '+W.wallet.restoreHeight);
   }
 
   save();
@@ -5010,6 +4987,8 @@ async function doRescan(fromZero){
     });
   }, 300);
 }
+// Never up: a wallet rebuilt from the seed would miss the coins before it.
+function _lowerStart(h){ if(W.wallet && W.wallet.restoreHeight > h) W.wallet.restoreHeight = h; }
 var _rescanBusy = false, _rescanGen = 0, _rescanRefreshTimer = 0;
 async function _nativeRescan(h, label){
   if(_rescanBusy) console.log('[RESCAN] a rescan was already running — restarting from block ' + h);
@@ -5026,7 +5005,7 @@ async function _nativeRescan(h, label){
   navTo('home');
   var _nd = document.getElementById('netdot'); if(_nd) _nd.className = 'nd nsync';
   W.scanHeight = h;
-  if(W.wallet && h < W.wallet.restoreHeight) W.wallet.restoreHeight = h;
+  _lowerStart(h);
   if(h === 0){
     window._intentionalRescan = true;
     try{ localStorage.setItem('zw_full_rescan_pending','1'); }catch(e){}
@@ -5047,7 +5026,6 @@ async function _nativeRescan(h, label){
     if(_locked){ return true; }
     console.log('[RESCAN] native rescan done, wallet height ' + (r && r.height));
     W.scanHeight = (r && r.height) || W.scanHeight;
-    if(W.wallet) W.wallet.restoreHeight = h;
     try{ await _rebuildHistoryFromWallet(); }catch(e){ console.warn('[RESCAN] history rebuild:', e && e.message); }
     try{ await _applyNativeBalances(); }catch(e){}
     _fixTsRan = false;
@@ -5749,6 +5727,7 @@ async function _executeSwap(){
     }
     if(_postCheck.status === 'uncertain'){
       // a retry could pay twice
+      _setOptHash(_optTx, _postCheck.hash);
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
       var _uMsg = _UNCERTAIN_MSG;
       _swStatus('⚠️ ' + _uMsg, 'var(--yellow)');

@@ -1,7 +1,9 @@
 #include "engine_sandbox.h"
 
 #include <cerrno>
+#include <climits>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 
@@ -12,7 +14,7 @@
 #include <cstdint>
 #include <sys/ptrace.h>
 #include <sys/types.h>
-extern "C" int sandbox_init(const char* profile, uint64_t flags, char** errorbuf);
+extern "C" int sandbox_init_with_parameters(const char* profile, uint64_t flags, const char* const parameters[], char** errorbuf);
 extern "C" void sandbox_free_error(char* errorbuf);
 #endif
 
@@ -90,15 +92,23 @@ void enter_thread() {
   set_alt_stack(stack, sizeof stack);
 }
 
-// fork stays allowed: libunbound may use it
 void lock_down(Status& s) {
 #if defined(__APPLE__)
   static const char kProfile[] =
       "(version 1)\n"
       "(allow default)\n"
-      "(deny process-exec*)\n";
+      "(deny process-exec* process-fork mach-lookup)\n"
+      "(deny file*)\n"
+      "(allow file* (subpath (param \"WALLET\")))\n"
+      "(deny network*)\n"
+      "(allow network-outbound (remote ip \"localhost:*\"))\n";
+  // Seatbelt compares real paths. Without a folder there is no file access.
+  char wallet[PATH_MAX];
+  const char* dir = std::getenv("AEOLUS_WALLET_DIR");
+  if (!dir || !realpath(dir, wallet) || std::strcmp(wallet, "/") == 0) std::strcpy(wallet, "/dev/null");
+  const char* const params[] = {"WALLET", wallet, nullptr};
   char* err = nullptr;
-  s.seatbelt = sandbox_init(kProfile, 0, &err) == 0;
+  s.seatbelt = sandbox_init_with_parameters(kProfile, 0, params, &err) == 0;
   if (err) sandbox_free_error(err);
 #else
   (void)s;

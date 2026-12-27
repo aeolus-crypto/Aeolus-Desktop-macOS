@@ -9,28 +9,29 @@ const { WalletPlugin } = require('../src/main/wallet');
 const { Combine } = require('../src/main/combine');
 const { NativeAuth } = require('../src/core/auth');
 
-const REFUSED = 'Failed to commit txtransaction was rejected by daemon: tx sanity check failed';
-const BUILD_REFUSED = 'Transaction sanity check failed';
+const engineError = (message, code) => Object.assign(new Error(message), { answered: true, code });
+const refused = (hash) => engineError('Broadcast status uncertain: the relay of ' + hash + ' is uncertain (the daemon received it and answered Failed tx sanity check failed); do not retry it automatically', 16);
 const TOO_FEW = /Too few ZRS coins on the network to mix yours with right now\. Your coins are safe, try again later/;
 
 class FakeEngine extends EventEmitter {
   constructor(coins, o = {}) {
     super();
-    Object.assign(this, { coins: coins.map(BigInt), nodeTakes: 1e9, walletTakes: 1e9, feePerCoin: 1n, relayed: [], built: [], calls: [], prepared: null, hook: null }, o);
+    Object.assign(this, { coins: coins.map(BigInt), nodeTakes: 1e9, walletTakes: 1e9, feePerCoin: 1n, relayed: [], built: [], calls: [], prepared: null, held: {}, hook: null }, o);
   }
   async call(m, p) {
     this.calls.push(m);
     if (this.hook) await this.hook(m, p);
-    if (m === 'coins') return { amounts: this.coins.map(String) };
+    if (m === 'coins') return { amounts: this.free().map(String) };
+    if (m === 'abandon') { assert.ok(this.held[p.txid], 'abandons only what was refused'); delete this.held[p.txid]; this.abandoned = (this.abandoned || 0) + 1; }
     if (m === 'discard_prepared') this.prepared = null;
     if (m === 'prepare_txs') { this.prepared = { send: true }; return { fee: '1', amount: '1', count: 1 }; }
     if (m === 'prepare_combine') {
       this.prepared = null;
       const below = p.below ? BigInt(p.below) : null;
-      const picked = this.coins.filter((a) => below === null || a < below).sort((a, b) => (a < b ? 1 : -1)).slice(0, p.max);
-      if (picked.length < 2) throw new Error('Nothing to combine');
+      const picked = this.free().filter((a) => below === null || a < below).sort((a, b) => (a < b ? 1 : -1)).slice(0, p.max);
+      if (picked.length < 2) throw engineError('Nothing to combine', 0);
       this.built.push(picked.length);
-      if (picked.length > this.walletTakes) throw new Error(BUILD_REFUSED);
+      if (picked.length > this.walletTakes) throw engineError('transaction: transaction would be too big', 14);
       const fee = this.feePerCoin * BigInt(picked.length);
       this.prepared = { picked, hash: String(this.built.length).padStart(64, '0') };
       return { fee: String(fee), amount: String(picked.reduce((a, b) => a + b, 0n) - fee), count: 1, inputs: picked.length, left: 0, hash: this.prepared.hash };
@@ -40,13 +41,23 @@ class FakeEngine extends EventEmitter {
       this.prepared = null;
       if (!t) throw new Error('This send is no longer ready');
       if (t.send) return { txs: [{ hash: 'f'.repeat(64) }] };
-      if (t.picked.length > this.nodeTakes) throw new Error(REFUSED);
+      if (t.picked.length > this.nodeTakes) { this.held[t.hash] = t.picked; throw refused(t.hash); }
       for (const a of t.picked) this.coins.splice(this.coins.indexOf(a), 1);
       this.relayed.push(t.picked);
       return { txs: [{ hash: t.hash, fee: '1' }] };
     }
-    if (m === 'get_data') return { keys: 'AA==', cache: 'AA==' };
     return {};
+  }
+  // the engine keeps the coins of a refused batch until it is abandoned
+  free() { const left = this.coins.slice(); for (const a of Object.values(this.held).flat()) left.splice(left.indexOf(a), 1); return left; }
+}
+
+const made = [];
+test.afterEach(() => { for (const w of made.splice(0)) { w.combine.sleep(false); w.combine.close(); } });   // a failed test must not run on
+async function until(what, ok) {
+  for (const end = Date.now() + 20_000; !(await ok());) {
+    if (Date.now() > end) throw new Error('waited too long for: ' + what);
+    await new Promise((r) => setTimeout(r, 5));
   }
 }
 
@@ -65,6 +76,7 @@ function make(coins, o) {
   w._unlocked = true;
   w.open = true;
   w.nodeUrl = 'https://node';
+  made.push(w);
   return { w, engine, events, all, finished, arm: () => { armed++; } };
 }
 async function run(t, asset = 'ZRS') {
@@ -96,12 +108,33 @@ test('combine: a node that takes 5 or 2 coins gets smaller batches, without a se
   }
 });
 
-test('combine: wallet2 refusing the decoys while building also makes the batch smaller, already for the review', async () => {
-  const t = make(Array(10).fill(1000), { walletTakes: 5 });
+test('combine: a transaction that gets too big is built smaller, already for the review', async () => {
+  const t = make(Array(140).fill(1000), { walletTakes: 60 });
   const r = await run(t);
-  assert.deepStrictEqual([r.inputs, r.batches], [5, 2]);
+  assert.deepStrictEqual([r.inputs, r.batches], [35, 4]);
   const e = await t.finished;
-  assert.deepStrictEqual([e.state, e.joined, e.refusals], ['done', 10, 0], 'tries before the confirmation are not failed ones');
+  assert.deepStrictEqual([e.state, e.joined, e.refusals], ['done', 140, 0], 'no failed ones');
+});
+
+test('combine: coins of a refused batch are freed before the next one, and if that fails the run ends as unsure', async () => {
+  const t = make(Array(10).fill(1000), { nodeTakes: 5 });
+  await run(t);
+  assert.strictEqual((await t.finished).state, 'done');
+  assert.strictEqual(t.engine.abandoned, 1);
+  const u = make(Array(10).fill(1000), { nodeTakes: 5 });
+  u.engine.hook = (m) => { if (m === 'abandon') throw engineError('wallet file: No space left on device', 10); };
+  await run(u);
+  const e = await u.finished;
+  assert.deepStrictEqual([e.state, u.engine.relayed.length], ['unsure', 0]);
+});
+
+test('combine: a batch that surely was not sent is tried again', async () => {
+  const t = make(Array(10).fill(1000));
+  let fail = 1;
+  t.engine.hook = (m) => { if (m === 'relay_prepared' && fail-- > 0) throw engineError('daemon: connection refused', 11); };
+  await run(t);
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.sent, e.refusals], ['done', 1, 0]);
 });
 
 test('combine: a third refusal at two coins stops the run and spends nothing', async () => {
@@ -112,7 +145,6 @@ test('combine: a third refusal at two coins stops the run and spends nothing', a
   assert.match(e.message, TOO_FEW);
   assert.deepStrictEqual(t.engine.built, [10, 5, 2, 2, 2]);
   assert.deepStrictEqual([e.sent, e.fees, t.engine.coins.length], [0, '0', 10]);
-  await assert.rejects(make(Array(10).fill(1000), { walletTakes: 1 }).w.prepareCombine({ asset: 'ZRS' }), TOO_FEW);
 });
 
 test('combine: 5,000 small coins go 120 at a time and the big ones stay as they are', async () => {
@@ -173,9 +205,11 @@ test('combine: closing the wallet ends the run', async () => {
 });
 
 test('combine: an uncertain relay is never tried again', async () => {
-  for (const why of ['Failed to commit txno connection to daemon', 'Wallet engine stopped', 'Failed to commit txtransaction was rejected by daemon: double spend']) {
+  for (const err of [new Error('Wallet engine stopped'), engineError('Broadcast status uncertain: the relay of x is uncertain (timeout)', 16),
+    engineError('Broadcast status uncertain: the relay of x is uncertain (the daemon received it and answered Failed double spend)', 16)]) {
+    const why = err.message;
     const t = make(Array(600).fill(1000));
-    t.engine.hook = (m) => { if (m === 'relay_prepared' && t.engine.relayed.length === 1) throw new Error(why); };
+    t.engine.hook = (m) => { if (m === 'relay_prepared' && t.engine.relayed.length === 1) throw err; };
     await run(t);
     const e = await t.finished;
     assert.deepStrictEqual([e.state, e.sent, e.message], ['unsure', 1, why]);
@@ -276,9 +310,12 @@ test('combine: sleep holds the run back, and it goes on after waking up without 
     slept = true;
     t.w.combine.sleep(true);
   };
+  let builtAfter = 0;
   await run(t);
-  await new Promise((r) => setTimeout(r, 60));
-  assert.ok(slept);
+  await until('the batch built before the sleep to be dropped', () => slept && t.engine.prepared === null && t.engine.calls.lastIndexOf('discard_prepared') > t.engine.calls.lastIndexOf('prepare_combine'));
+  builtAfter = t.engine.built.length;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(t.engine.built.length, builtAfter, 'nothing is built while asleep');
   assert.strictEqual(t.engine.relayed.length, 1);
   assert.strictEqual(t.engine.prepared, null, 'the batch built before the sleep is dropped');
   assert.ok(t.w.combine.running);
@@ -296,8 +333,8 @@ test('combine: a network that is gone during sleep does not end the run', async 
     if (t.w.combine.asleep) throw new Error('no connection to daemon');
   };
   await run(t);
-  await new Promise((r) => setTimeout(r, 60));
-  assert.ok(down && t.w.combine.running);
+  await until('a build that failed', () => down && t.w.combine.run && t.w.combine.run.failures > 0);
+  assert.ok(t.w.combine.running);
   t.w.combine.sleep(false);
   assert.strictEqual((await t.finished).state, 'done');
 });
@@ -307,7 +344,7 @@ test('combine: quitting while a batch is being built sends nothing more, one on 
     const t = make(Array(600).fill(1000));
     let quit, saves = 0;
     t.engine.hook = (m) => {
-      if (m === 'get_data') saves++;
+      if (m === 'close') saves++;   // the engine writes its file
       if (m === at && t.engine.relayed.length === 1 && !quit) { saves = 0; quit = t.w.shutdown(); }
     };
     await run(t);

@@ -205,16 +205,17 @@ test('when lsof does not work the connection is refused and the reason is shown'
   await close(echo);
 });
 
-const ENGINE = path.join(__dirname, '..', 'resources', 'bin-mac', process.arch, 'aeolus-engine');
-test('the real engine is let through to the node', { skip: process.platform !== 'darwin' || !fs.existsSync(ENGINE) ? 'needs a Mac and a built engine' : false }, async () => {
+const ENGINE = process.env.AEOLUS_ENGINE;
+test('the real engine is let through to the node', { skip: noLsof || (!ENGINE && 'no engine built') }, async () => {
   const { Engine } = require('../src/main/engine');
-  const engine = new Engine(ENGINE);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-net-'));
+  const engine = new Engine(ENGINE, { folder });
   const { g, echo, count } = await echoGateway({ allowedPids: () => [process.pid, engine.proc && engine.proc.pid] });
   try {
-    const { mnemonic } = await engine.call('keys');
-    await engine.call('create', { config: JSON.stringify({ password: 'test', networkType: 0, restoreHeight: 0, mnemonic }) });
-    await engine.call('set_daemon', { uri: await g.localBase('https://node.lateo.dev:443') });
-    engine.call('sync').catch(() => {});
+    const { mnemonic } = await engine.call('keys', { file: path.join(folder, 'k'), password: 'test' });
+    await engine.call('create', { file: path.join(folder, 'w'), password: 'test', mnemonic, restoreHeight: 0 });
+    await engine.call('set_daemon', { uri: await g.localBase('https://node.lateo.dev:443'), timeout: 60 });
+    engine.call('sync', { max: 999 }).catch(() => {});
     for (let i = 0; i < 100 && !count(); i++) await new Promise((r) => setTimeout(r, 100));
     assert.ok(count() > 0, 'the engine was refused');
   } finally {

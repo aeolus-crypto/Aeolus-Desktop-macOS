@@ -4,11 +4,10 @@ const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 
 const METHODS = new Set([
-  'selftest', 'version', 'keys', 'validate_address', 'create', 'open_data', 'get_data', 'close', 'info',
+  'selftest', 'version', 'keys', 'validate_address', 'create', 'open', 'close', 'info', 'node',
   'set_daemon', 'sync', 'stop_syncing', 'create_subaddress', 'balances', 'tx_history', 'reserve_info',
-  'coins', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'discard_prepared', 'rescan',
+  'coins', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'discard_prepared', 'abandon', 'rescan',
 ]);
-const EVENT_TYPES = new Set(['progress', 'balancesChanged', 'outputReceived', 'outputSpent']);
 const TIMEOUTS = { selftest: 120_000, version: 30_000, keys: 60_000, validate_address: 30_000, stop_syncing: 30_000 };
 const MAX_REQUEST = 64 * 1024 * 1024;
 const MAX_REPLY = 64 * 1024 * 1024;
@@ -18,10 +17,12 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 
 class Engine extends EventEmitter {
-  constructor(binary, { log = () => {}, limits = {} } = {}) {
+  constructor(binary, { log = () => {}, limits = {}, network = 'mainnet', folder = '' } = {}) {
     super();
     this.binary = binary;
     this.log = log;
+    this.network = network;
+    this.folder = folder;   // the only one the engine can use
     this.proc = null;
     this.nextId = 1;
     this.pending = new Map();
@@ -46,7 +47,7 @@ class Engine extends EventEmitter {
       };
       try { p = spawn(this.binary, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: { PATH: process.env.PATH || '', HOME: process.env.HOME || '', LANG: 'C.UTF-8' },
+        env: { PATH: process.env.PATH || '', HOME: process.env.HOME || '', LANG: 'C.UTF-8', AEOLUS_WALLET_DIR: this.folder },
       }); } catch (e) { setImmediate(failed, e); return; }
       this.proc = p;
       let started = false;
@@ -63,6 +64,7 @@ class Engine extends EventEmitter {
         try { m = JSON.parse(line); } catch (_) { kill('reply is not JSON'); return; }
         if (!isPlainObject(m)) { kill('reply is not an object'); return; }
         if (m.ev === 'ready') {
+          if (!m.d || m.d.network !== this.network) { kill('it is built for another network'); return; }
           started = true;
           this.version = typeof (m.d && m.d.version) === 'string' ? m.d.version.slice(0, 200) : null;
           this.sandbox = m.d && isPlainObject(m.d.sandbox) ? m.d.sandbox : null;
@@ -73,17 +75,13 @@ class Engine extends EventEmitter {
           resolve(this);
           return;
         }
-        if (m.ev === 'wallet') {
-          if (isPlainObject(m.d) && EVENT_TYPES.has(m.d.type)) this.emit('wallet', m.d);
-          return;
-        }
         if (m.ev === 'error') { this.log('engine: ' + String(m.d && m.d.reason).slice(0, 120)); return; }
         if (!Number.isSafeInteger(m.id)) return;
         const w = this.pending.get(m.id);
         if (!w) return;
         this._settle(m.id);
         if (m.ok === true && isPlainObject(m.r)) w.resolve(m.r);
-        else if (m.ok === false) w.reject(Object.assign(new Error(typeof m.e === 'string' && m.e ? m.e.slice(0, 500) : 'engine error'), { answered: true }));
+        else if (m.ok === false) w.reject(Object.assign(new Error(typeof m.e === 'string' && m.e ? m.e.slice(0, 500) : 'engine error'), { answered: true, code: Number.isSafeInteger(m.c) ? m.c : 0 }));
         else w.reject(new Error('Wallet engine sent a malformed reply'));
       };
       let buf = '';

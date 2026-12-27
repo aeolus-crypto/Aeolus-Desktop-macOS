@@ -8,19 +8,29 @@ const txConfigShape = (j) => {
   if (typeof j !== 'string' || Buffer.byteLength(j) > 64 * 1024) return false;
   try { const v = JSON.parse(j); return v !== null && typeof v === 'object' && !Array.isArray(v); } catch (_) { return false; }
 };
-const { writeAtomic, withTemps } = require('../core/sealed');
+const { writeAtomic, retryBusy } = require('../core/sealed');
 const nodes = require('../core/nodes');
 const vaultkey = require('../core/vaultkey');
 const { Combine } = require('./combine');
 
-const V2 = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
+const ASSETS = ['ZPH', 'ZSD', 'ZRS', 'ZYS'];
 const PREPARED_TTL = 180_000;
-const SAVE_EVERY = 10 * 60_000;
-const MAX_KEYS_B64 = 1 << 20;
-const MAX_CACHE_B64 = 62 << 20;
+const DEFAULT_NODE = 'https://node.lateo.dev:443';
+// error numbers of the engine
+const NOT_FOUND = 8, WRONG_PASSWORD = 9, STORAGE = 10, DAEMON = 11, NO_WALLET = 18, BROKEN = 99;
+// a node sends up to 1000 blocks at a time, the first one already known
+const STEP = 999;
+const NODE_IDLE = 20_000;           // an idle connection may have died silently
+const LONG_SCAN = 720;              // blocks; older payments are no news
+const USES_NODE = new Set(['sync', 'rescan', 'node', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'reserve_info']);
+const NEEDS_PIN = 'Enter your PIN or passphrase to set up your wallet for this version';
+const NO_SEED = 'The seed phrase saved on this computer could not be read. Your old wallet files are still here. Restore the wallet with your written seed phrase';
+const SCANNING = 'Your wallet is still being scanned. Wait until the scan is finished, then try again';
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class WalletPlugin {
-  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null, onCombine }) {
+  constructor({ engine, gateway, tor, auth, vault, dataDir, emit, log, sealer = null, page = null, stores = [], onWipe = null, onCombine, onEvent = () => {} }) {
     this.engine = engine;
     this.gateway = gateway;
     this.tor = tor;
@@ -29,6 +39,7 @@ class WalletPlugin {
     this.dir = path.join(dataDir, 'zephyr');
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     this.emit = emit;
+    this.onEvent = onEvent;
     this.log = log;
     this.q = Promise.resolve();
     this.open = false;
@@ -36,12 +47,18 @@ class WalletPlugin {
     this.selfTestPassed = false;
     this.stopRequested = false;
     this.stops = 0;
+    this.closing = 0;
     this.openFailed = false;
     this.wiped = false;
     this.lastProgress = 0;
-    this.saveEvery = SAVE_EVERY;
-    this.stopRepeat = 1000;
+    this.lastBalances = '';
+    this.stopRepeat = 500;
+    this.resetMs = 3000;
+    this.retryMs = 1000;
     this.nodeUrl = '';
+    this.nodeLocal = '';
+    this.nodeUsedAt = 0;
+    this._scan = undefined;
     this.sealer = sealer;
     this.stores = stores;
     this.page = page;
@@ -52,8 +69,8 @@ class WalletPlugin {
     this._unlocked = false;
     this.pinThisRun = false;
 
-    engine.on('wallet', (e) => this._event(e));
-    engine.on('exit', () => { this.open = false; this.prepared = null; });
+    this._remove((n) => n.startsWith('keys-'));   // left by a crash
+    engine.on('exit', () => this._lost());
   }
 
   _serial(fn) {
@@ -62,9 +79,37 @@ class WalletPlugin {
     return run;
   }
 
-  get keysFile() { return path.join(this.dir, 'keys.bin'); }
-  get cacheFile() { return path.join(this.dir, 'cache.bin'); }
-  get hasWallet() { return fs.existsSync(this.keysFile) && fs.existsSync(this.cacheFile); }
+  get walletFile() { return path.join(this.dir, 'wallet.zph'); }
+  get scanFile() { return path.join(this.dir, 'scan.json'); }
+  get hasWallet() { return fs.existsSync(this.walletFile); }
+  // files of 1.3.2 and older; only that version can read them, and they stay until the wallet is deleted
+  get hasOldWallet() { return fs.existsSync(path.join(this.dir, 'keys.bin')); }
+  get needsPin() { return !this.hasWallet && (this.wrapped || this.hasOldWallet); }
+
+  // Set before a wallet is made or reset, gone when it was scanned to the end. With `hold` the last known balance stays.
+  get scan() {
+    if (this._scan === undefined) {
+      try { this._scan = Object.assign({ hold: true }, JSON.parse(fs.readFileSync(this.scanFile, 'utf8'))); } catch (e) {
+        this._scan = e.code === 'ENOENT' ? null : { hold: true };
+      }
+    }
+    return this._scan;
+  }
+
+  _setScan(scan) {
+    if (scan) writeAtomic(this.scanFile, JSON.stringify(scan));
+    else retryBusy(() => fs.rmSync(this.scanFile, { force: true }));
+    this._scan = scan;
+  }
+
+  _lost() { this.open = false; this.prepared = null; this.nodeLocal = ''; this.lastBalances = ''; }
+
+  async _call(m, p) {
+    try { return await this.engine.call(m, p); } catch (e) {
+      if (e.code === NO_WALLET || e.code >= BROKEN) this._lost();
+      throw e;
+    } finally { if (USES_NODE.has(m)) this.nodeUsedAt = Date.now(); }
+  }
 
   get unlocked() { return this._unlocked; }
   get sessionReady() { return this.pinThisRun && !!this.sessionPw; }
@@ -109,29 +154,36 @@ class WalletPlugin {
     return !!held;
   }
 
-  _wipeFiles() {
-    for (const f of [...withTemps(this.keysFile), ...withTemps(this.cacheFile)]) {
+  _remove(match) {
+    let names = [];
+    try { names = fs.readdirSync(this.dir).filter(match); } catch (_) {}
+    for (const n of names) {
+      const f = path.join(this.dir, n);
       try { fs.writeFileSync(f, crypto.randomBytes(fs.statSync(f).size)); } catch (_) {}
-      try { fs.rmSync(f, { force: true }); } catch (e) { this.log('could not delete ' + path.basename(f) + ': ' + e.code); }
+      try { retryBusy(() => fs.rmSync(f, { force: true })); } catch (e) { this.log('could not delete ' + n + ': ' + e.code); }
     }
   }
 
-  async _persist() {
-    if (!this.open || this.wiped) return;
-    const d = await this.engine.call('get_data', { password: this._vaultPassword() });
-    if (d.keys.length > MAX_KEYS_B64 || d.cache.length > MAX_CACHE_B64) {
-      this.log('wallet too large to open again, keeping the last saved copy');
-      return;
-    }
-    writeAtomic(this.cacheFile, Buffer.from(d.cache, 'base64'));
-    writeAtomic(this.keysFile, Buffer.from(d.keys, 'base64'));
+  _wipeFiles() {
+    this._remove(() => true);
+    this._scan = undefined;
   }
 
-  async _connect(url) {
-    if (!url) { await this.engine.call('set_daemon', { uri: '' }); return; }
+  _viaTor(url) {
+    const mode = typeof this.gateway.getTorMode === 'function' ? this.gateway.getTorMode() : 'off';
+    return mode === 'all' || nodes.isOnion(new URL(url).hostname);
+  }
+
+  // The engine only ever talks to the local gateway, which does TLS, pinning and Tor.
+  async _connect(url, { fresh = false, timeout = 0 } = {}) {
+    if (!url) throw new Error('No node configured');
     const local = await this.gateway.localBase(url);
     this.nodeUrl = url;
-    await this.engine.call('set_daemon', { uri: local });
+    if (!fresh && local === this.nodeLocal && Date.now() - this.nodeUsedAt < NODE_IDLE) return;
+    this.nodeLocal = '';
+    await this._call('set_daemon', { uri: local, timeout: Math.max(timeout, this._viaTor(url) ? 180 : 60) });
+    this.nodeLocal = local;
+    this.nodeUsedAt = Date.now();
   }
 
   async _selfTest() {
@@ -147,15 +199,21 @@ class WalletPlugin {
     if (this.open) { try { await this.engine.call('discard_prepared'); } catch (_) {} }
   }
 
-  _event(e) {
-    if (!e || !e.type) return;
+  _event(e, quiet = false) {
+    try { this.onEvent(e, quiet); } catch (err) { this.log('event: ' + ((err && err.message) || err)); }
     if (e.type === 'progress') {
       const now = Date.now();
       if (now - this.lastProgress < 500 && e.height < e.endHeight) return;
       this.lastProgress = now;
     }
-    if (e.type === 'balancesChanged' && !V2.has(e.a3)) return;
     this.emit(e);
+  }
+
+  // tells the page that a long engine call is still at work
+  async _busy(work) {
+    const until = Date.now() + 600_000;
+    const t = setInterval(() => { if (Date.now() < until) this.emit({ type: 'busy' }); }, 5000);
+    try { return await work(); } finally { clearInterval(t); }
   }
 
   warmUp() { return this._serial(async () => { await this._selfTest(); return { ready: true }; }); }
@@ -167,7 +225,7 @@ class WalletPlugin {
       const password = this._vaultPassword();
       // closing it would end the combine
       if (this.combine.running && this.open) {
-        const info = await this.engine.call('info');
+        const info = await this._call('info');
         if (expectAddress && expectAddress === info.address && !info.viewOnly) {
           await this._connect((config.server && config.server.uri) || this.nodeUrl);
           return { address: info.address, viewKey: info.viewKey || '', viewOnly: false };
@@ -175,50 +233,65 @@ class WalletPlugin {
       }
       await this._closeNow();
       this.wiped = false;
-      const uri = (config.server && config.server.uri) || this.nodeUrl || 'https://node.lateo.dev:443';
-      const mnemonic = String(config.mnemonic || '').trim();
-      const wantSpend = !!mnemonic;
-      const restoreHeight = Math.max(0, Number(config.restoreHeight) || 0);
-      let opened = false;
-
-      if (this.hasWallet) {
-        const keys = fs.readFileSync(this.keysFile).toString('base64');
-        const cache = fs.readFileSync(this.cacheFile).toString('base64');
-        try {
-          await this.engine.call('open_data', { password, keys, cache });
-          this.open = true;
-          const info = await this.engine.call('info');
-          const other = expectAddress && expectAddress !== info.address;
-          if (other || (wantSpend && info.viewOnly)) {
-            await this.engine.call('close'); this.open = false;
-          } else opened = true;
-          this.openFailed = false;
-        } catch (e) {
-          try { await this.engine.call('close'); } catch (_) {}
-          this.open = false;
-          // keep the old files until the new wallet is saved
-          if (!e.answered && !this.openFailed) { this.openFailed = true; throw e; }
-          this.openFailed = false;
-        }
-      }
-
-      if (!opened) {
-        const c = { password, networkType: 0, restoreHeight };
-        if (wantSpend) c.mnemonic = mnemonic;
-        else {
-          if (!config.primaryAddress || !config.privateViewKey) throw new Error('No wallet keys');
-          c.primaryAddress = config.primaryAddress;
-          c.privateViewKey = config.privateViewKey;
-        }
-        await this.engine.call('create', { config: JSON.stringify(c) });
-        this.open = true;
-        await this._persist();
-      }
-      try { await this._connect(uri); } catch (e) { await this._closeNow(); throw e; }
-      this.lastProgress = 0;
-      const info = await this.engine.call('info');
-      return { address: info.address || '', viewKey: info.viewKey || '', viewOnly: !!info.viewOnly };
+      const uri = (config.server && config.server.uri) || this.nodeUrl || DEFAULT_NODE;
+      if (!(await this._openStored(password, expectAddress))) await this._restore(password, config, expectAddress);
+      try {
+        const count = Math.min(5000, Math.floor(Number(config.subaddresses)) || 0);
+        if (count > 0) await this._call('create_subaddress', { minCount: count + 1 });
+        await this._connect(uri);
+        this.lastProgress = 0;
+        const info = await this._call('info');
+        return { address: info.address || '', viewKey: info.viewKey || '', viewOnly: !!info.viewOnly, scanning: !!(this.scan && this.scan.hold) };
+      } catch (e) { await this._closeNow(); throw e; }
     });
+  }
+
+  // false: there is no usable file, build it from the seed
+  async _openStored(password, expectAddress) {
+    if (!this.hasWallet) return false;
+    for (let tries = 0; ; tries++) {
+      try {
+        await this._call('open', { file: this.walletFile, password });
+        this.open = true;
+        this.openFailed = false;
+        break;
+      } catch (e) {
+        if (!e.answered && !this.openFailed) { this.openFailed = true; throw e; }
+        const damaged = !e.answered || e.code === WRONG_PASSWORD || (e.code === STORAGE && /unreadable|inconsistent|not a zephyr|too large/i.test(e.message));
+        if (damaged || e.code === NOT_FOUND) { this.openFailed = false; this.log('stored wallet not usable: ' + e.message); return false; }
+        if (e.code !== STORAGE || tries >= 4) throw e;
+        await pause(500);
+      }
+    }
+    if (!expectAddress || (await this._call('info')).address === expectAddress) return true;
+    await this._call('close');
+    this._lost();
+    return false;
+  }
+
+  // Each step can be cut short: until the new file is complete, the next open starts here again.
+  async _restore(password, config, expectAddress) {
+    const mnemonic = String(config.mnemonic || '').trim();
+    if (!mnemonic) throw new Error(this.pinThisRun ? NO_SEED : NEEDS_PIN);
+    const restoreHeight = Math.max(0, Math.floor(Number(config.restoreHeight)) || 0);
+    const before = this.scan, aside = this.walletFile + '.old', had = this.hasWallet;
+    this._setScan({ hold: had || this.hasOldWallet || !!(before && before.hold), from: restoreHeight });
+    if (had) retryBusy(() => fs.renameSync(this.walletFile, aside));
+    try {
+      await this._call('create', { file: this.walletFile, password, mnemonic, restoreHeight });
+      this.open = true;
+      if (expectAddress && (await this._call('info')).address !== expectAddress) {
+        throw new Error('The seed phrase gives a different address than this wallet\u2019s');
+      }
+      this.log('wallet built from the seed, scanning from block ' + restoreHeight);
+    } catch (e) {
+      try { await this.engine.call('close'); } catch (_) {}
+      this._lost();
+      this._remove((n) => n === 'wallet.zph' || /^wallet\.zph\..*\.tmp$/.test(n));
+      if (had) retryBusy(() => fs.renameSync(aside, this.walletFile));
+      try { this._setScan(had ? before : this._scan); } catch (_) {}
+      throw e;
+    }
   }
 
   setDaemon({ url = '' }) {
@@ -231,46 +304,86 @@ class WalletPlugin {
 
   setListener() { return { ok: true }; }
 
-  async _scan(method, params, wantStop = () => this.stopRequested) {
-    const timer = setInterval(() => { if (wantStop()) this.engine.call('stop_syncing').catch(() => {}); }, this.stopRepeat);
-    try { return await this.engine.call(method, params); } finally { clearInterval(timer); }
+  // One engine step. A node that is slow or hung up gets up to three more tries, with more time each.
+  async _step(max = STEP) {
+    for (let tries = 0; ; tries++) {
+      try { return await this._call('sync', { max }); } catch (e) {
+        if (e.code !== DAEMON || this.stopRequested || tries >= 3) throw e;
+        this.log('node problem, trying again: ' + e.message);
+        await this._connect(this.nodeUrl, { fresh: true, timeout: tries ? 180 : 90 });
+        await pause(this.retryMs * (tries + 1));
+        if (this.stopRequested) throw e;
+      }
+    }
   }
 
-  async _syncAndSave() {
+  async _syncAll() {
+    let start = null, r;
     for (;;) {
-      const start = Date.now();
-      let pause = false;
-      const r = await this._scan('sync', undefined, () => {
-        pause = pause || Date.now() - start >= this.saveEvery;
-        return pause || this.stopRequested;
-      });
-      if (r.fetched > 0) await this._persist();
-      if (!pause || !(r.fetched > 0) || this.stopRequested || this.wiped) return r;
+      r = await this._step();
+      if (this.stopRequested && !r.height) return r;
+      if (start === null) start = r.height - r.fetched;
+      const quiet = !!this.scan || r.daemonHeight - start > LONG_SCAN;
+      if (r.fetched > 0) await this._news(r.height - r.fetched, quiet);
+      if (r.daemonHeight > 0) {
+        const percent = r.daemonHeight > start ? Math.min(1, (r.height - start) / (r.daemonHeight - start)) : 1;
+        this._event({ type: 'progress', height: r.height, startHeight: start, endHeight: r.daemonHeight, percent });
+      }
+      if (r.done || r.cancelled || this.stopRequested || !(r.fetched > 0 || r.rolledBack > 0)) break;
     }
+    if (r.cancelled || this.stopRequested) return r;
+    if (!r.done) { if (r.daemonHeight < r.height) r.daemonSynced = false; return r; }
+    r.daemonSynced = await this._nodeSynced();
+    if (this.scan && r.height < this.scan.from) r.daemonSynced = false;   // the node has not even the first block to scan
+    if (this.scan && r.daemonSynced && r.height >= r.daemonHeight) {
+      this._setScan(null);
+      this.log('scan finished at block ' + r.height);
+      await this._balanceEvents();
+    }
+    return r;
+  }
+
+  async _nodeSynced() {
+    try {
+      const url = this.nodeUrl.replace(/\/+$/, '') + '/json_rpc';
+      const r = await this.gateway.post(url, { jsonrpc: '2.0', id: '0', method: 'get_info' }, this._viaTor(url) ? 45_000 : 12_000);
+      const i = JSON.parse(r.body).result;
+      return i.synchronized !== false && !(Number(i.target_height) > Number(i.height));
+    } catch (_) { return undefined; }
+  }
+
+  async _news(from, quiet) {
+    for (const t of (await this._call('tx_history', { minHeight: Math.max(0, from) })).txs) {
+      if (t.height === null) continue;
+      if (t.out) this._event({ type: 'outputSpent', height: t.height, txid: t.hash }, quiet);
+      else this._event({ type: 'outputReceived', height: t.height, txid: t.hash }, quiet);
+    }
+    await this._balanceEvents();
+  }
+
+  async _balanceEvents() {
+    if (this.scan && this.scan.hold) return;
+    const b = await this._call('balances'), now = JSON.stringify(b);
+    if (now === this.lastBalances) return;
+    this.lastBalances = now;
+    for (const a of ASSETS) this._event({ type: 'balancesChanged', a1: b.total[a], a2: b.unlocked[a], a3: a });
   }
 
   sync() {
     const stops = this.stops;
     return this._serial(async () => {
-      if (stops !== this.stops) return { ok: true };
+      if (stops !== this.stops) return { ok: true, unfinished: !!this.scan };
       this.stopRequested = false;
+      const again = setInterval(() => { if (this.stopRequested) this.engine.call('stop_syncing').catch(() => {}); }, this.stopRepeat);
       try {
         if (!this.open) throw new Error('No wallet');
-        let r;
-        try { r = await this._syncAndSave(); }
-        catch (e) {
-          if (!/not connected|no connection/i.test(String(e && e.message))) throw e;
-          await this._connect(this.nodeUrl || 'https://node.lateo.dev:443');
-          if (this.stopRequested) return { ok: true };
-          r = await this._syncAndSave();
-        }
-        delete r.receivedMoney;
-        r.ok = true;
-        return r;
+        await this._connect(this.nodeUrl || DEFAULT_NODE);
+        const r = await this._busy(() => this._syncAll());
+        return Object.assign({ ok: true, unfinished: !!this.scan }, r);
       } catch (e) {
-        if (this.stopRequested || this.wiped) return this.stopRequested ? { ok: true } : { ok: true, cancelled: true };
+        if (this.stopRequested || this.wiped) return this.stopRequested ? { ok: true, unfinished: !!this.scan } : { ok: true, cancelled: true };
         throw e;
-      }
+      } finally { clearInterval(again); }
     });
   }
 
@@ -283,7 +396,10 @@ class WalletPlugin {
 
   async _keys(phrase) {
     if (phrase !== undefined && !String(phrase).trim()) throw new Error('Enter your seed phrase');
-    return this.engine.call('keys', phrase === undefined ? {} : { phrase: String(phrase).trim() });
+    const name = 'keys-' + crypto.randomBytes(8).toString('hex');
+    const p = { file: path.join(this.dir, name), password: crypto.randomBytes(32).toString('hex') };
+    if (phrase !== undefined) p.phrase = String(phrase).trim();
+    try { return await this.engine.call('keys', p); } finally { this._remove((n) => n.startsWith(name)); }
   }
   createKeys() { return this._keys(undefined); }
   restoreKeys({ phrase = '' }) { return this._keys(phrase); }
@@ -291,8 +407,7 @@ class WalletPlugin {
   createSubaddress({ label = '', minCount = 0 }) {
     return this._serial(async () => {
       if (!this.open) throw new Error('No wallet');
-      const r = await this.engine.call('create_subaddress', { label, minCount });
-      await this._persist();
+      const r = await this._call('create_subaddress', { label, minCount });
       r.ok = true;
       return r;
     });
@@ -313,10 +428,17 @@ class WalletPlugin {
     return { ok: true, ZPH: spot, ZSD: stable * spot, ZRS: reserve * spot, ZYS: y * stable * spot, rates };
   }
 
-  _query(m) { return this._serial(async () => { if (!this.open) throw new Error('No wallet'); return this.engine.call(m); }); }
+  _query(m, node = false) {
+    return this._serial(async () => {
+      if (!this.open) throw new Error('No wallet');
+      if (this.scan && this.scan.hold && !node) return { scanning: true };   // not complete: the page keeps what it has
+      if (node) await this._connect(this.nodeUrl || DEFAULT_NODE);
+      return this._call(m);
+    });
+  }
   getTxHistory() { return this._query('tx_history'); }
   getBalances() { return this._query('balances'); }
-  getReserveInfo() { return this._query('reserve_info'); }
+  getReserveInfo() { return this._query('reserve_info', true); }
 
   async validateAddress({ address = '' }) {
     const r = await this.engine.call('validate_address', { address: String(address) });
@@ -359,6 +481,7 @@ class WalletPlugin {
     this.auth.disarm();
     if (this.combine.dropReview() || this.prepared) {
       this.prepared = null;
+      // a running combine keeps the batch it is building
       if (this.open && !this.combine.running) this.engine.call('discard_prepared').catch(() => {});
     }
     for (const s of this.stores) { try { s.forget(); } catch (_) {} }
@@ -388,6 +511,11 @@ class WalletPlugin {
     return this.auth.authorize(String(pin));
   }
 
+  _ready() {
+    if (!this.open) throw new Error('No wallet');
+    if (this.scan) throw new Error(SCANNING);
+  }
+
   prepareTxs({ txConfigJson = '{}', nodeUrl = '', sweep = false }) {
     this.auth.disarm();
     if (!txConfigShape(txConfigJson)) return Promise.reject(new Error('Bad transaction config'));
@@ -395,9 +523,9 @@ class WalletPlugin {
     return this._serial(async () => {
       await this._clearPrepared();
       try {
-        if (!this.open) throw new Error('No wallet');
-        if (nodeUrl) await this._connect(nodeUrl);
-        const r = await this.engine.call('prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 });
+        this._ready();
+        await this._connect(nodeUrl || this.nodeUrl);
+        const r = await this._busy(() => this._call('prepare_txs', { json: String(txConfigJson), sweep: sweep ? 1 : 0 }));
         const token = crypto.randomBytes(16).toString('hex');
         this.prepared = { token, at: Date.now() };
         r.token = token;
@@ -420,12 +548,8 @@ class WalletPlugin {
       if (!same) throw new Error('This send is no longer ready — review it again');
       if (Date.now() - p.at > PREPARED_TTL) { await this._clearPrepared(); throw new Error('This send expired — review it again'); }
       this.prepared = null;
-      if (nodeUrl) {
-        try { await this._connect(nodeUrl); } catch (e) { await this.engine.call('discard_prepared'); throw e; }
-      }
-      const r = await this.engine.call('relay_prepared');
-      try { await this._persist(); } catch (_) {}
-      return r;
+      try { await this._connect(nodeUrl || this.nodeUrl); } catch (e) { await this.engine.call('discard_prepared'); throw e; }
+      return this._call('relay_prepared');
     });
   }
 
@@ -448,36 +572,60 @@ class WalletPlugin {
       await this._clearPrepared();
       this.auth.disarm();
       this.stopRequested = false;
-      try { await this._connect(this.nodeUrl || 'https://node.lateo.dev:443'); } catch (_) {}
-      const r = await this._scan('rescan', { height: h });
-      try { await this._persist(); } catch (_) {}
-      r.ok = true;
-      return r;
+      const offline = 'Not connected to a node. Nothing was changed, try again when connected';
+      try { await this._connect(this.nodeUrl || DEFAULT_NODE); } catch (_) { throw new Error(offline); }
+      const at = await this._call('node');
+      if (at.error || !at.daemonHeight) throw new Error(offline);
+      if ((await this._nodeSynced()) === false) throw new Error('The node is still syncing. Nothing was changed, try again later');
+      const from = at.height || at.restoreHeight;
+      h = Math.min(h, from, at.daemonHeight);    // starting higher would skip blocks
+      const before = this.scan;
+      this._setScan(Object.assign({ hold: true }, before));
+      let r;
+      try { r = await this._busy(() => this._resetTo(h)); } catch (e) {
+        r = this.open ? await this._call('node').catch(() => null) : null;
+        if (r && r.height === at.height) { this._setScan(before); throw e; }
+        if (!r) throw e;
+      }
+      this.lastBalances = '';
+      this.log('rescan: wallet set back to block ' + r.height);
+      return { ok: true, height: r.height };
     });
   }
 
+  // The engine's rescan resets first and then scans to the end in one silent call. So it is stopped once it had time
+  // to reset, and the normal sync goes on.
+  async _resetTo(height) {
+    for (let wait = this.resetMs; ; wait *= 2) {
+      const t = setTimeout(() => this.engine.call('stop_syncing').catch(() => {}), wait);
+      let r;
+      try { r = await this._call('rescan', { height }); } finally { clearTimeout(t); }
+      if (!r.cancelled || (r.height >= height && r.height <= height + r.fetched + 1)) return r;
+      if (this.closing || wait > 60_000) throw new Error('The rescan was interrupted, try again');
+    }
+  }
+
   async _closeNow() {
-    this.prepared = null;
     this.combine.close();
     if (!this.open) return;
-    try { await this.engine.call('stop_syncing'); } catch (_) {}
-    if (!this.wiped) { try { await this._persist(); } catch (_) {} }
-    try { await this.engine.call('close'); } catch (_) {}
-    this.open = false;
+    try { await this.engine.call('close'); } catch (e) { this.log('close: ' + e.message); }
+    this._lost();
   }
 
-  async closeWallet() {
+  _closing(work) {
+    this.closing++;
     this.stopSyncing();
-    return this._serial(async () => { await this._closeNow(); return { ok: true }; });
+    return this._serial(async () => { try { return await work(); } finally { this.closing--; } });
   }
 
-  async clearCache() {
-    this.stopSyncing();
-    return this._serial(async () => {
-      this.prepared = null;
-      this.combine.close();
-      if (this.open) { try { await this.engine.call('close'); } catch (_) {} this.open = false; }
-      this._wipeFiles();
+  closeWallet() { return this._closing(async () => { await this._closeNow(); return { ok: true }; }); }
+
+  // The last resort of a rescan. Files of older versions stay.
+  clearCache() {
+    return this._closing(async () => {
+      await this._closeNow();
+      if (this.hasWallet) this._setScan({ hold: true });
+      this._remove((n) => n.startsWith('wallet.zph'));
       return { ok: true };
     });
   }
@@ -490,7 +638,7 @@ class WalletPlugin {
     this.auth.clear();
     this._dropSession();
     this._wipeFiles();
-    return this.clearCache();
+    return this._closing(async () => { await this._closeNow(); this._wipeFiles(); return { ok: true }; });
   }
 
   async httpPost({ url = '', body = '', timeoutMs = 12000 }) {
@@ -503,8 +651,7 @@ class WalletPlugin {
 
   async shutdown() {
     this.combine.quit();
-    this.stopSyncing();
-    await Promise.race([this._serial(() => this._closeNow()), new Promise((r) => setTimeout(r, 4000))]);
+    await Promise.race([this.closeWallet(), new Promise((r) => setTimeout(r, 4000))]);
     this._dropSession();
   }
 }

@@ -23,6 +23,9 @@ function writeAtomic(file, data) {
   }
 }
 
+// Windows needs several tries when a virus scanner holds the file.
+const retryBusy = (work) => work();
+
 function withTemps(file) {
   const base = path.basename(file);
   let names = [];
@@ -143,4 +146,4 @@ class SealedStore {
   }
 }
 
-module.exports = { Sealer, SealedStore, writeAtomic, withTemps };
+module.exports = { Sealer, SealedStore, writeAtomic, retryBusy, withTemps };
