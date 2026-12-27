@@ -1,7 +1,7 @@
 'use strict';
 // electron-builder config: package.json's plus the differences between the three Mac builds.
 // AEOLUS_BUILD picks one; the build-*.sh scripts at the top of the repository set it.
-const { build } = require('../package.json');
+const { build, version } = require('../package.json');
 
 const BUILDS = {
   'apple-silicon': {
@@ -27,7 +27,7 @@ function config(name) {
     electronVersion: b.electron,
     electronDownload: { checksums: { [`electron-v${b.electron}-darwin-${b.arch}.zip`]: b.sha256 } },
     directories: { ...build.directories, output: 'dist/' + name },
-    artifactName: 'Aeolus-Wallet-v1.1.1-' + name + '.${ext}',
+    artifactName: 'Aeolus-Wallet-v' + version + '-' + name + '.${ext}',
     extraResources: [
       ...build.extraResources,
       { from: 'resources/bin-mac/' + b.bin, to: 'bin', filter: ['aeolus-engine', 'tor'] },

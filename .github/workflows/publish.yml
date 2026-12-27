@@ -1,0 +1,75 @@
+name: Publish release
+# Started by hand only. Takes the three DMGs from finished "macOS app" runs and makes a draft release of the
+# version in app/package.json. It goes public only when "publish" is ticked.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Run IDs of the "macOS app" builds, separated by spaces (together they need all three Macs)
+        required: true
+      publish:
+        description: Make the release public right away (otherwise it stays a draft)
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: read
+concurrency: publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUNS: ${{ inputs.runs }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check that this version is new
+        run: |
+          VERSION="$(jq -r .version app/package.json)"
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::There is already a $TAG release or draft."; exit 1; fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "::error::The tag $TAG already exists."; exit 1; fi
+          grep -q "What's new in $TAG\$" .github/release-notes.md || { echo "::error::The release notes are not for $TAG."; exit 1; }
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Get the three DMGs and check them
+        run: |
+          [[ "$RUNS" =~ ^[0-9]+(\ +[0-9]+)*$ ]] || { echo "::error::Give run IDs, separated by spaces."; exit 1; }
+          mkdir download files
+          for MAC in apple-silicon intel intel-macos12; do
+            FROM=
+            for RUN in $RUNS; do
+              test "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .path | cut -d@ -f1)" = .github/workflows/macos.yml
+              # A run can fail for one Mac and still hold good builds for the others.
+              OK="$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq "[.jobs[] | select(.name == \"$MAC\" and .conclusion == \"success\")] | length")"
+              [ "$OK" = 0 ] || FROM="$RUN"
+            done
+            [ -n "$FROM" ] || { echo "::error::No finished $MAC build in these runs."; exit 1; }
+            SHA="$(gh api "repos/$GH_REPO/actions/runs/$FROM" --jq .head_sha)"
+            git cat-file -e "$SHA" 2>/dev/null || git fetch -q origin "$SHA"
+            git diff --exit-code --stat "$SHA" HEAD -- . ':!.github' || { echo "::error::The $MAC build in run $FROM was made from other source."; exit 1; }
+            gh run download "$FROM" -n "aeolus-wallet-$MAC" -D "download/$MAC"
+            DMG="Aeolus-Wallet-$TAG-$MAC.dmg"
+            find "download/$MAC" -path '*/dist/*' \( -name "$DMG" -o -name "$DMG.sha256" \) -exec mv -n {} files/ \;
+            (cd files && test "$(awk '{print $2}' "$DMG.sha256")" = "$DMG" && sha256sum -c --strict "$DMG.sha256")
+          done
+      - name: Pack the source and write the notes
+        run: |
+          ZIP="Aeolus-Wallet-$TAG-macos-source.zip"
+          TZ=UTC git archive --format=zip --prefix="Aeolus-Wallet-macOS-$TAG/" -o "files/$ZIP" HEAD
+          cd files
+          sha256sum "$ZIP" > "$ZIP.sha256"
+          { cat ../.github/release-notes.md; echo '```'; cat ./*.sha256; echo '```'; cat ../.github/release-notes-tip.md; } > ../notes.md
+          test "$(ls | wc -l)" = 8
+          ls -l
+      - name: Make the release
+        run: |
+          trap 'gh release delete "$TAG" --yes || true' ERR
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Aeolus Wallet $TAG for macOS Beta" --notes-file notes.md files/*
+          test "$(gh release view "$TAG" --json assets -q '.assets | length')" = 8
+          if [ "$PUBLISH" = true ]; then gh release edit "$TAG" --draft=false; fi
+          echo "$TAG: $(gh release view "$TAG" --json url,isDraft -q '"\(.url) draft: \(.isDraft)"')" >> "$GITHUB_STEP_SUMMARY"

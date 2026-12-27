@@ -66,3 +66,16 @@ test('electron-builder at 26.18+ with the tar fix', () => {
   assert.match(pkg.devDependencies['electron-builder'], /^26\.(1[89]|[2-9]\d)\./);
   assert.match(lock.packages['node_modules/tar'].version, /^8\.(0\.[2-9]|[1-9])/);
 });
+
+test('every place that names the version has the one from package.json', () => {
+  const lock = require('../package-lock.json');
+  assert.deepStrictEqual([lock.version, lock.packages[''].version], [pkg.version, pkg.version]);
+  assert.ok(pkg.description.includes('v' + pkg.version + ':'));
+  assert.strictEqual(config('intel').artifactName, 'Aeolus-Wallet-v' + pkg.version + '-intel.${ext}');
+  const want = { 'app/www/index.html': 2, 'app/www/desktop/desktop.js': 3, 'README.md': 3, '.github/release-notes.md': 5 };
+  for (const [file, n] of Object.entries(want)) {
+    const text = fs.readFileSync(path.join(APP, '..', file), 'utf8');
+    const named = [...text.matchAll(/(?:Aeolus[- ]Wallet |Aeolus-Wallet-|class="s">|VER = '|new in |This is )v(\d+(?:\.\d+)+)/g)].map((m) => m[1]);
+    assert.deepStrictEqual(named, Array(n).fill(pkg.version), file);
+  }
+});

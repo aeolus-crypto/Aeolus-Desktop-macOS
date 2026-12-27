@@ -82,9 +82,9 @@ The steps are the same on Intel and Apple Silicon. Leave about 10 GB free (a rou
 
 The DMG is saved in its own folder, with the Mac it is for in its name:
 
-- `app/dist/apple-silicon/Aeolus-Wallet-v1.1.1-apple-silicon.dmg`
-- `app/dist/intel/Aeolus-Wallet-v1.1.1-intel.dmg`
-- `app/dist/intel-macos12/Aeolus-Wallet-v1.1.1-intel-macos12.dmg`
+- `app/dist/apple-silicon/Aeolus-Wallet-v1.3.2-apple-silicon.dmg`
+- `app/dist/intel/Aeolus-Wallet-v1.3.2-intel.dmg`
+- `app/dist/intel-macos12/Aeolus-Wallet-v1.3.2-intel-macos12.dmg`
 
 An Apple Silicon Mac can make all three. To test the Intel engine there too, install Rosetta first:
 `softwareupdate --install-rosetta`.
@@ -103,6 +103,8 @@ The workflow `.github/workflows/macos.yml` also builds all three DMGs, on GitHub
 3. Unzip it. The DMG and its `.sha256` file are inside, in `app/dist`.
 
 Use files only from a run with a green check mark. A failed run can leave files too.
+
+`.github/workflows/publish.yml` turns such builds into a draft release. It only runs when started by hand.
 
 ## Open it
 
