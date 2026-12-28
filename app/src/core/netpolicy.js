@@ -11,7 +11,6 @@ function proxyPlan(mode, torStatus, socksPort) {
   return { ...DEAD };
 }
 
-/* never direct on a read error */
 function torModeReader(settings) {
   let last = null;
   const mode = () => {

@@ -64,7 +64,7 @@ test('engine.js: a malformed reply fails the pending calls at once and the next 
 });
 
 test('engine.js: an oversized or endless reply line can\'t wedge the call queue', async () => {
-  const f = fakeEngine(`out('{"id":' + req.id + ',"ok":true,"r":{"x":"' + 'A'.repeat(300000));   // never ends the line`);
+  const f = fakeEngine(`out('{"id":' + req.id + ',"ok":true,"r":{"x":"' + 'A'.repeat(300000));`);
   const e = new Engine(f, { limits: { maxReply: 100000 } });
   await assert.rejects(within(e.call('info'), 5000, 'oversized reply'), /malformed reply/);
 });
@@ -100,7 +100,7 @@ test('engine.js: a call after the engine died fails cleanly instead of throwing 
 });
 
 test('engine.js: keys-thread calls time out; stop() kills an engine that ignores end of input', async () => {
-  const f = fakeEngine(`setInterval(() => {}, 1000);   // never answers, never exits`);
+  const f = fakeEngine(`setInterval(() => {}, 1000);`);
   const e = new Engine(f, { limits: { timeouts: { validate_address: 300 }, stopGraceMs: 300 } });
   await assert.rejects(within(e.call('validate_address', { address: 'x' }), 5000, 'timeout'), /timed out/);
   assert.strictEqual(e.pending.size, 0);

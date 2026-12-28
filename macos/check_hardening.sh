@@ -20,7 +20,6 @@ rp="$(awk '/LC_RPATH/{f=1} f&&/ path /{print $2; f=0}' <<<"$L")"
 if [ -z "$rp" ]; then ok "no LC_RPATH"
 elif grep -qv '^@loader_path' <<<"$rp"; then bad "LC_RPATH outside @loader_path: $rp"
 else ok "LC_RPATH only under @loader_path ($rp)"; fi
-# never Homebrew's or MacPorts' libraries
 other="$(otool -L "$B" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/|@loader_path/)')"
 [ -z "$other" ] && ok "links only system libraries (or @loader_path)" || bad "links outside the system: $other"
 U="$(nm -u "$B" 2>/dev/null)"

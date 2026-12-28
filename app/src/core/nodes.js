@@ -1,5 +1,4 @@
 'use strict';
-// Keep in sync with BUILTIN_NODES in www/index.html.
 
 const ONION = 'aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd.onion';
 

@@ -12,7 +12,7 @@ function create({ app, safeStorage, resourcesBin }) {
 
     torBinary() {
       const bundled = path.join(resourcesBin, 'tor');
-      try { fs.accessSync(bundled, fs.constants.X_OK); return bundled; } catch (_) { return null; }   // never a tor from PATH
+      try { fs.accessSync(bundled, fs.constants.X_OK); return bundled; } catch (_) { return null; }
     },
 
     secureBackend() { return safeStorage.isEncryptionAvailable() ? 'keychain' : 'weak'; },

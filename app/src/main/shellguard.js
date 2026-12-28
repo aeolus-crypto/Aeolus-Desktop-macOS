@@ -19,7 +19,6 @@ function install(app) {
     process.exit(1);
   }
   app.enableSandbox();
-  // a dictionary download would bypass Tor
   app.on('session-created', (s) => { s.setSpellCheckerLanguages([]); s.setSpellCheckerEnabled(false); });
   app.on('web-contents-created', (_e, wc) => {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -29,7 +28,6 @@ function install(app) {
   });
 }
 
-// a backslash would escape the page folder
 function pageFile(www, address) {
   let rel;
   try {

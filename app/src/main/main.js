@@ -53,7 +53,6 @@ function setUp() {
   const authStore = new SealedStore(sealer, 'auth');
   const auth = new NativeAuth(authStore);
   const tor = new Tor({ binary: platform.torBinary(), dataDir: platform.paths.tor, log, onChange: () => { if (ctx) applyProxy(); } });
-  // not sget: a read error must not reset the choice
   try { if (settings.get('tor_default_v2') !== true) settings.update({ tor_mode: 'off', tor_default_v2: true }); } catch (e) { log('settings: ' + e.message); }
   const torMode = torModeReader(settings);
   const pins = new SealedStore(sealer, 'pins');
@@ -431,7 +430,6 @@ async function wipeAll() {
   return { ok: true };
 }
 
-// in 'all' mode nothing may go out directly
 let proxyQ = Promise.resolve();
 function applyProxy() {
   proxyQ = proxyQ.then(async () => {
@@ -576,7 +574,7 @@ let shuttingDown = false, shutDown = false;
 app.on('before-quit', (e) => {
   quitting = true;
   if (shutDown || !ctx) return;
-  e.preventDefault();   // a second Cmd+Q must not cut off the save
+  e.preventDefault();
   if (shuttingDown) return;
   shuttingDown = true;
   clipWatch(false);

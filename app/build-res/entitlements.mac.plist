@@ -4,7 +4,6 @@
 <dict>
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
-  <!-- An ad-hoc signature has no team ID, so without this macOS refuses Electron's own framework. -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
 </dict>

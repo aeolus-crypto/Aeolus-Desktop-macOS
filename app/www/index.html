@@ -911,7 +911,6 @@ textarea{resize:none;line-height:1.65}
 const SK = "zw_v8";
 const ATOMS = 1000000000000n;
 
-// cleared by doWipe()
 const STORAGE_KEYS = {
   local: [
     'zw_v8',
@@ -1217,7 +1216,6 @@ async function restoreWallet(phrase){
 
 function fromAtoms(n){return Number((BigInt(n||0)*1000000n)/ATOMS)/1000000;}
 function toAtoms(amt){
-  // no floats: money
   var str = (typeof amt === 'string') ? amt.trim() : Number(amt).toFixed(12);
   if(!str || str === '.') return 0n;
   if(!/^-?\d*\.?\d*$/.test(str)) throw new Error('Invalid amount: ' + str);
@@ -1248,7 +1246,6 @@ function toAtoms(amt){
 const SecStore = {
   _LEGACY: '_ss_',
   _native(){ return typeof window.SecureStorage !== 'undefined' && window.SecureStorage !== null; },
-  // never fall back to localStorage
   _need(){ if(!this._native()) throw new Error('Secure storage unavailable'); },
   async set(key, value){
     this._need();
@@ -1305,7 +1302,6 @@ const SecStore = {
 
 function save(){
   try{
-    // no plain view key here
     var _vkEnc = false; try{ _vkEnc = localStorage.getItem('zw_vk_enc')==='1'; }catch(e){}
     const safeWallet = W.wallet ? {
       address:       W.wallet.address,
@@ -1357,7 +1353,7 @@ async function getPepper(createIfMissing) {
     if (b64) { _pepperCache = Uint8Array.from(atob(b64), function(c){ return c.charCodeAt(0); }); return _pepperCache; }
   } catch(e) {
     console.warn('getPepper read failed');
-    if (createIfMissing) throw e;   // never replace a pepper after a read error
+    if (createIfMissing) throw e;
     return null;
   }
   if (!createIfMissing) return null;
@@ -1479,7 +1475,7 @@ async function decryptViewKey(pin) {
 async function _pinToken(pin, pepper, ver, iter) {
   var salt = getOrCreateSalt();
   var key  = await derivePinKey(pin, salt, pepper, ver, iter);
-  var iv   = new Uint8Array(12); // zero IV: one fixed message per key
+  var iv   = new Uint8Array(12);
   var ct   = await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, key, new TextEncoder().encode('zephyr_pin_verify'));
   return _u8b64(new Uint8Array(ct));
 }
@@ -1794,7 +1790,6 @@ async function fetchPrices(){
   } catch(e){}
 
   var urls = [fixNodeUrl(W.nodeUrl || BUILTIN_NODES[0].url)];
-  // others would see the IP address
   if(!isOnionUrl(urls[0])) BUILTIN_NODES.forEach(function(n){ if(!n.tor && urls.indexOf(n.url) < 0) urls.push(n.url); });
   var maxMs = (window._torAll || isOnionUrl(urls[0])) ? 75000 : 15000;
   var lastErr = '';
@@ -2202,7 +2197,6 @@ async function _persistLockout(){
     }catch(e){}
   }
 }
-// count before checking
 async function _beginPinAttempt(){
   _pinAttempts++;
   var lockMs = _lockDelayFor(_pinAttempts);
@@ -3423,7 +3417,6 @@ function _isUncertainRelayErr(e){
          m.includes('network') || m.includes('connection') || m.includes('reset') ||
          m.includes('eof') || m.includes('broken pipe') || m.includes('wallet engine');
 }
-// it may be out: a retry would pay twice
 async function _verifyPostRelayError(err, optTx, asset, amt, prep){
   var why = String((err && err.message) || err);
   if(/broadcast status uncertain/i.test(why)) return { status: 'uncertain', hash: (/\b[0-9a-f]{64}\b/.exec(why) || [])[0] };
@@ -3433,7 +3426,7 @@ async function _verifyPostRelayError(err, optTx, asset, amt, prep){
     var list = (meta && meta.list) || [];
     for(var i = 0; i < list.length; i++){
       var w = list[i];
-      if(!w || !w.out || !w.hash || w.failed || w.out.self) continue;   // a combine, not this send
+      if(!w || !w.out || !w.hash || w.failed || w.out.self) continue;
       var wAsset = w.out.asset === 'ZEPH' ? 'ZPH' : w.out.asset;
       if(wAsset !== asset) continue;
       var alreadyTracked = (W.transactions || []).some(function(t){ return t !== optTx && t.txid === w.hash; });
@@ -3771,7 +3764,6 @@ async function _executeSend(){
       return;
     }
     if(_postCheck.status === 'uncertain'){
-      // a retry could pay twice
       _setOptHash(_optTx, _postCheck.hash);
       _sendMax = null;
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
@@ -4542,7 +4534,6 @@ function setTxSort(order,btn){
 const ASSET_COLOR = {ZPH:'#7C5CFC',ZSD:'#3EEDBF',ZRS:'#FF5370',ZYS:'#38BDF8'};
 const ASSET_BG = {ZPH:'rgba(124,92,252,0.18)',ZSD:'rgba(62,237,191,0.15)',ZRS:'rgba(255,83,112,0.15)',ZYS:'rgba(56,189,248,0.15)'};
 
-// required for all node data in innerHTML
 function htmlEsc(s) {
   if (s == null) return '';
   return String(s)
@@ -5065,7 +5056,6 @@ function lockWallet(){
   _pepperCache = null;
   if(_seedClipTimer){ clearTimeout(_seedClipTimer); _seedClipTimer = null; try{ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('').catch(function(){}); }catch(e){} }
   pinBuf = ''; _seedRevealBuf = '';
-  // don't reset the attempt counter
   goPage('page-pin');
   initPinLockUI();
 }
@@ -5613,7 +5603,6 @@ async function _executeSwap(){
       return;
     }
     if(_postCheck.status === 'uncertain'){
-      // a retry could pay twice
       _setOptHash(_optTx, _postCheck.hash);
       try{save();}catch(_){} try{updBals();}catch(_){} try{renderRecentTxs();}catch(_){} try{renderAllTxs();}catch(_){}
       var _uMsg = _UNCERTAIN_MSG;

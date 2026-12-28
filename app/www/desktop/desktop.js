@@ -113,7 +113,6 @@
       return r;
     };
   }
-  // unchanged writes would loop the observer
   function onionName() {
     var RE = /(https?:\/\/)?aeolusapp73rry66dbykwbigrkxtreexlqckguc3n5ityz2znnrrlqyd\.onion(:17767)?/g, RE2 = /Aeolus\.Onion/g;
     var fix = function (root) {
@@ -236,7 +235,6 @@
     if (!passValid(v)) return true;
     var l = v.toLowerCase();
     if (/^(.{1,3})\1+$/.test(l)) return true;
-    // same rule as core/pinrule.js
     return ['password', 'passwort', 'qwerty', 'qwertz', 'azerty', 'letmein', 'aeolus', 'zephyr', 'abcdef', 'abc123'].some(function (w) { return l.indexOf(w) === 0 && l.length < w.length + 3; });
   }
   function patchPinFlows() {

@@ -23,7 +23,7 @@ class Gateway {
     tor, pins, getTorMode, log = () => {},
     allowedPids = null,
     limits = {},
-    autoTrust = false,   // accepts any key for 'ca-or-pin' nodes
+    autoTrust = false,
     trustPolicy = nodes.trustPolicy, shippedPins = nodes.shippedPins, peerAllowed = loopback.peerAllowed,
   }) {
     this.autoTrust = !!autoTrust;
@@ -86,7 +86,7 @@ class Gateway {
         socket: sock,
         servername: up.host,
         minVersion: 'TLSv1.2',
-        rejectUnauthorized: false,      // checked below
+        rejectUnauthorized: false,
         ca: [...tls.rootCertificates],
       });
       const timer = setTimeout(() => { t.destroy(); reject(new Error('TLS handshake timed out')); }, 30_000);

@@ -55,7 +55,6 @@ build() {
     printf '#!/bin/sh\nexec "%s" -arch %s -isysroot "%s" -ffile-prefix-map=%s=. "$@"\n' "$(xcrun -f clang)" "$CPU_NAME" "$(xcrun --sdk macosx --show-sdk-path)" "$B" > "$B/tools/aeolus-cc"
     export AR="$(xcrun -f ar)" RANLIB="$(xcrun -f ranlib)"
   else
-    # tor needs its assertions
     printf '#!/bin/sh\nexec %s cc -target %s-macos.%s -ffile-prefix-map=%s=. "$@" -UNDEBUG\n' "$ZIG" "$CPU" "$MACOSX_DEPLOYMENT_TARGET" "$B" > "$B/tools/aeolus-cc"
     printf '#!/bin/sh\nexec %s ar "$@"\n' "$ZIG" > "$B/tools/ar"
     printf '#!/bin/sh\nexec %s ranlib "$@"\n' "$ZIG" > "$B/tools/ranlib"
@@ -64,7 +63,6 @@ build() {
   fi
   chmod +x "$B/tools/"*
   export CC=aeolus-cc PATH="$B/tools:$PATH"
-  # a call the oldest macOS lacks must stop the build
   export CFLAGS="-O2 -fPIC -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Werror=unguarded-availability-new"
   export ac_cv_func_pipe2=no ac_cv_func_accept4=no
   local BUILD; BUILD="$(uname -m | sed 's/arm64/aarch64/')-pc-linux-gnu"
@@ -88,7 +86,6 @@ build() {
     install -m 0644 libz.a "$P/lib/" && install -m 0644 zlib.h zconf.h "$P/include/") > "$B/log" 2>&1 || fail "$B/log"
   echo "== $ARCH: tor $TOR_VERSION"
   unpack "$TOR_FILE" "$B/tor"
-  # Homebrew users can write to /usr/local/etc/tor
   [ "$(uname -s)" = Darwin ] || export ac_cv_func_readpassphrase=no
   (cd "$B/tor" && ./configure "${CROSS[@]}" --prefix=/usr/local --disable-system-torrc --disable-tool-name-check \
       --disable-asciidoc --disable-manpage --disable-html-manual --disable-unittests --disable-systemd \

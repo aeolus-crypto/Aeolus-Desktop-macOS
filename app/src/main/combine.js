@@ -7,7 +7,7 @@ const BATCH = 120;
 const ASSETS = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
 const REVIEW_TTL = 180_000;
 const MAX_FAILURES = 3;
-const UNCERTAIN = new Set([16, 20]);
+const MAY_BE_SENT = new Set([16, 20]);
 
 const text = (e) => String((e && e.message) || e);
 const isDecoyRefusal = (e, c) => e.code === 16 && !!c && !!c.hash && text(e).includes(c.hash) && /anity check failed/.test(text(e));
@@ -212,7 +212,7 @@ class Combine {
       if (c.sending) {
         c.sending = false;
         const refused = isDecoyRefusal(e, c.current);
-        if (refused || !e.answered || UNCERTAIN.has(e.code)) {
+        if (refused || !e.answered || MAY_BE_SENT.has(e.code)) {
           let freed = false;
           if (refused) { try { await this._call('abandon', { txid: c.current.hash }); freed = true; } catch (f) { w.log('combine: refused coins not freed: ' + text(f)); } }
           if (this.run !== c) return;

@@ -17,9 +17,9 @@ const ASSETS = ['ZPH', 'ZSD', 'ZRS', 'ZYS'];
 const PREPARED_TTL = 180_000;
 const DEFAULT_NODE = 'https://node.lateo.dev:443';
 const NOT_FOUND = 8, WRONG_PASSWORD = 9, STORAGE = 10, DAEMON = 11, NO_WALLET = 18, BROKEN = 99;
-const STEP = 999;
-const NODE_IDLE = 20_000;
-const LONG_SCAN = 720;
+const BLOCKS_PER_STEP = 999;
+const NODE_IDLE_MS = 20_000;
+const LONG_SCAN_BLOCKS = 720;
 const USES_NODE = new Set(['sync', 'rescan', 'node', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'reserve_info']);
 const NEEDS_PIN = 'Enter your PIN or passphrase to set up your wallet for this version';
 const NO_SEED = 'The seed phrase saved on this computer could not be read. Your old wallet files are still here. Restore the wallet with your written seed phrase';
@@ -175,7 +175,7 @@ class WalletPlugin {
     if (!url) throw new Error('No node configured');
     const local = await this.gateway.localBase(url);
     this.nodeUrl = url;
-    if (!fresh && local === this.nodeLocal && Date.now() - this.nodeUsedAt < NODE_IDLE) return;
+    if (!fresh && local === this.nodeLocal && Date.now() - this.nodeUsedAt < NODE_IDLE_MS) return;
     this.nodeLocal = '';
     await this._call('set_daemon', { uri: local, timeout: Math.max(timeout, this._viaTor(url) ? 180 : 60) });
     this.nodeLocal = local;
@@ -296,7 +296,7 @@ class WalletPlugin {
 
   setListener() { return { ok: true }; }
 
-  async _step(max = STEP) {
+  async _step(max = BLOCKS_PER_STEP) {
     for (let tries = 0; ; tries++) {
       try { return await this._call('sync', { max }); } catch (e) {
         if (e.code !== DAEMON || this.stopRequested || tries >= 3) throw e;
@@ -314,7 +314,7 @@ class WalletPlugin {
       r = await this._step();
       if (this.stopRequested && !r.height) return r;
       if (start === null) start = r.height - r.fetched;
-      const quiet = !!this.scan || r.daemonHeight - start > LONG_SCAN;
+      const quiet = !!this.scan || r.daemonHeight - start > LONG_SCAN_BLOCKS;
       if (r.fetched > 0) await this._news(r.height - r.fetched, quiet);
       if (r.daemonHeight > 0) {
         const percent = r.daemonHeight > start ? Math.min(1, (r.height - start) / (r.daemonHeight - start)) : 1;

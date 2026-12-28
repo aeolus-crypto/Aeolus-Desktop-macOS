@@ -1,5 +1,4 @@
 'use strict';
-// only the app and the engine may connect
 
 const { execFile } = require('child_process');
 
@@ -21,7 +20,6 @@ function listSockets(pids, clientPort) {
   return new Promise((resolve, reject) => {
     execFile(LSOF, ['-nP', '-a', '-p', pids.join(','), '-iTCP:' + clientPort, '-Fpn'],
       { timeout: 3000, maxBuffer: 1024 * 1024, env: { LANG: 'C' } }, (err, out) => {
-        // lsof exits 1 when one pid has no match
         if (err && !out && typeof err.code !== 'number') reject(new Error(err.killed ? 'timed out' : String(err.code || err.signal)));
         else resolve(out);
       });

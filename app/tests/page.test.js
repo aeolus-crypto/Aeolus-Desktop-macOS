@@ -423,3 +423,33 @@ test('a scan that ends with less than before says so', () => {
   assert.match(said[0], /lower than before/);
   assert.equal(ctx._preScanTot, null);
 });
+
+test('the page and the allowlist name the same nodes', () => {
+  const { NODES } = require('../src/core/nodes');
+  const src = /const BUILTIN_NODES = (\[[\s\S]*?\n\]);/.exec(html)[1];
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInNewContext(src))), NODES);
+});
+
+test('a pepper that can not be read is never replaced', async () => {
+  let written = 0;
+  const ctx = vm.createContext({ console: { warn() {} }, crypto, btoa, atob, Uint8Array, String, _pepperCache: null, _PEPPER_KEY: 'p',
+    SecStore: { get: async () => { throw new Error('EBUSY'); }, set: async () => { written++; } } });
+  vm.runInContext(fnSrc('getPepper'), ctx);
+  await assert.rejects(ctx.getPepper(true), /EBUSY/);
+  assert.equal(await ctx.getPepper(false), null);
+  assert.equal(written, 0);
+});
+
+test('without the secure store nothing secret goes to localStorage', async () => {
+  const src = /\nconst SecStore = (\{[\s\S]*?\n\});?\n/.exec(html)[1];
+  const kept = [];
+  const store = vm.runInNewContext('(' + src + ')', { window: {}, localStorage: { setItem: (k) => kept.push(k), getItem: () => null, removeItem() {} } });
+  await assert.rejects(store.set('k', 'v'), /unavailable/);
+  await assert.rejects(store.get('k'), /unavailable/);
+  assert.deepEqual(kept, []);
+});
+
+test('a settings file that can not be read never resets the Tor choice', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
+  assert.match(main, /try \{ if \(settings\.get\('tor_default_v2'\) !== true\) settings\.update/);
+});

@@ -45,7 +45,6 @@ function unwrap(secret, rec) {
   } finally { if (k) k.fill(0); }
 }
 
-// count before checking
 const WIPE_AT = 10;
 const SCHEDULE = { 5: 30_000, 6: 120_000, 7: 600_000, 8: 3_600_000, 9: 21_600_000 };
 
