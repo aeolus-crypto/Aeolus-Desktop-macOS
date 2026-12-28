@@ -11,7 +11,6 @@ const { COIN, PIN } = h;
 const skip = !(h.NODE_BIN && h.ENGINE) && 'needs ZEPHYRD_RS_BIN and AEOLUS_TEST_ENGINE';
 const sum = (b, a) => BigInt(b.total[a]);
 const free = (b, a) => BigInt(b.unlocked[a]);
-// where the engine is connected to
 function peers(pid) {
   if (h.LSOF) return new Promise((r) => execFile('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-i', '-Fn'], (e, out) => r([...String(out).matchAll(/->(\S+)/g)].map((m) => m[1]))));
   const mine = new Set(), out = [];
@@ -191,7 +190,6 @@ test('the whole wallet on a private stagenet', { skip, timeout: 1_500_000 }, asy
     await c.open(A.mnemonic, 0, A.address, { subaddresses: 2 });
     await sync(c);
     assert.deepStrictEqual(await c.w.getBalances(), balA);
-    // what an upgrade shows of sends and swaps made before it: refused ones aside, the same
     const seen = (v) => v.filter((x) => !x[3]).map((x) => JSON.stringify(x)).sort();
     assert.deepStrictEqual(seen(view((await c.w.getTxHistory()).txs)), seen(histA));
     Object.assign(a, a2);

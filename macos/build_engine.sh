@@ -17,7 +17,6 @@ cmp "$FFI/include/zephyr_wallet_ffi.h" "$ROOT/engine/third_party/zephyr_wallet_f
 unset CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LIBS CPATH CPLUS_INCLUDE_PATH LIBRARY_PATH
 unset CMAKE_PREFIX_PATH CMAKE_GENERATOR CMAKE_TOOLCHAIN_FILE
 EB="$ROOT/macos/work/engine-build-$A-$MACOS_MIN"
-# a call the oldest macOS lacks must stop the build
 cmake -S "$ROOT/engine" -B "$EB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$A" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN" -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" \
   -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" -DZEPHYR_FFI_LIB="$FFI/libzephyr_wallet_ffi.a" \

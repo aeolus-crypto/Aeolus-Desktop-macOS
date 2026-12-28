@@ -1,4 +1,3 @@
-# The engine on its own: sandbox, create, wrong password, reopen, restore. No network.
 import json
 import os
 import platform

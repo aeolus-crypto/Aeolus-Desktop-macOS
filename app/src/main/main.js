@@ -266,7 +266,6 @@ ipcMain.handle('zw', async (e, method, args) => {
   return f(ctx.wallet, args && typeof args === 'object' ? args : {});
 });
 
-// asked by the lock screen, so it is always up to date
 ipcMain.on('needs-pin', (e) => {
   let needed = false;
   try { needed = fromOurPage(e) && ctx.wallet.needsPin; } catch (_) {}

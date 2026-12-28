@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The app's wallet code and engine on this Mac: sends, swaps and combines on a private test chain, and the upgrade
-# of a wallet made by the released 1.3.2.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 export MACOS_MIN=13.0

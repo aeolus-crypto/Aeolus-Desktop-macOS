@@ -48,7 +48,6 @@ void wipe(std::string& s) {
   s.clear();
 }
 
-// wipes the old buffer
 void append(std::string& dst, const char* p, size_t n) {
   if (dst.size() + n > dst.capacity()) {
     std::string bigger;
@@ -85,7 +84,6 @@ void write_secret_line(std::string& s) {
   wipe(s);
 }
 
-// sized up front: no copies of secrets
 std::string quote(const char* s, size_t n) {
   size_t len = 2;
   for (size_t i = 0; i < n; i++) {
@@ -233,7 +231,6 @@ int64_t ival(const Val& p, const char* k) {
   return n;
 }
 
-// loopback only: the gateway does TLS
 bool loopback_uri(const char* u, size_t n) {
   static const char kPrefix[] = "http://127.0.0.1:";
   const size_t pl = sizeof kPrefix - 1;
@@ -279,12 +276,11 @@ bool json_depth_ok(const char* s, size_t n) {
 }
 
 #ifdef AEOLUS_TEST_STAGENET
-// private test chain, never in a release build
 constexpr const char* kNetwork = "stagenet";
 #else
 constexpr const char* kNetwork = "mainnet";
 #endif
-constexpr const char* kNowhere = "http://127.0.0.1:9";   // until the app names its gateway
+constexpr const char* kNowhere = "http://127.0.0.1:9";
 
 enum Code { kWrongPassword = 9, kDaemon = 11, kNoFunds = 13, kUncertain = 16, kPartly = 20, kBroken = 99 };
 
@@ -295,7 +291,6 @@ struct Fail : std::runtime_error {
 
 std::string version() { return std::string("zephyr-wallet-ffi ") + zephyr_wallet_version(); }
 
-// JSON object for the library; the old buffers are wiped
 class Params {
  public:
   Params() { append(s_, "{"); }
@@ -390,7 +385,6 @@ uint64_t add(uint64_t a, uint64_t b) {
 }
 std::string bool_text(bool b) { return b ? "true" : "false"; }
 
-// One wallet of the library. Only cancel() may come from another thread.
 class Handle {
  public:
   Handle() : id_(zephyr_wallet_new()) {
@@ -432,10 +426,10 @@ void add_config(Params& p, const char* file, size_t n) {
   p.raw("config", c.done());
 }
 
-std::unique_ptr<Handle> wallet;   // changed on the wallet thread only, under live_mu
+std::unique_ptr<Handle> wallet;
 std::mutex live_mu;
-std::string own;                  // primary address
-std::string prepared;             // id, empty when none
+std::string own;
+std::string prepared;
 bool thaw_needed = false;
 std::map<std::string, bool> own_cache;
 
@@ -472,12 +466,12 @@ void close_wallet() {
   thaw_needed = false;
   if (!w) return;
   Params p;
-  w->run("close", p);   // writes what the last sync left
+  w->run("close", p);
 }
 
 void attach(std::unique_ptr<Handle> w, const Reply& r) {
   own = text(r.result(), "primary_address");
-  thaw_needed = true;   // a crash may have left coins frozen
+  thaw_needed = true;
   std::lock_guard<std::mutex> g(live_mu);
   wallet = std::move(w);
 }
@@ -499,7 +493,6 @@ bool is_own(const std::string& address) {
   return mine;
 }
 
-// all of a transaction's recipients are this wallet
 bool pays_self(const Val& entry) {
   const Val& to = list(need(entry, "recipients"));
   for (const Val& t : to.GetArray())
@@ -512,7 +505,6 @@ void freeze(const std::string& key_image, bool on) {
   need_wallet().run(on ? "freeze" : "thaw", p.str("key_image", key_image));
 }
 
-// The app freezes coins only while it builds a combine.
 void thaw_leftovers() {
   if (!thaw_needed) return;
   Reply r;
@@ -606,7 +598,7 @@ std::string m_create_subaddress(const Val& p) {
     Params q;
     w.run("create_subaddress", q.num("major", 0).raw("label", "\"\""));
   }
-  if (field(p, "label") == nullptr) return "{\"ok\":true}";   // only made sure of the count
+  if (field(p, "label") == nullptr) return "{\"ok\":true}";
   Reply r;
   Params q, out;
   w.call(r, "create_subaddress", q.num("major", 0).field("label", p, "label"));
@@ -624,7 +616,6 @@ std::string m_balances() {
   Handle& w = need_wallet();
   std::map<std::string, uint64_t> coming;
   {
-    // the library leaves coins sent to oneself out of the total until they are in a block
     Reply h;
     Params q;
     w.call(h, "history", q.raw("kinds", "[\"pending\"]"));
@@ -663,7 +654,6 @@ std::string history_entry(const Val& h) {
       .raw("confirmed", bool_text(mined && !failed)).raw("inPool", bool_text(!mined && !failed))
       .raw("failed", bool_text(failed)).raw("locked", bool_text(flag(h, "locked")));
   if (!out) return e.raw("in", "[" + leg(asset, amount) + "]").done();
-  // recipients are only known to the wallet file that sent it
   if (!conversion.IsObject() && (to.Empty() ? amount == "0" : pays_self(h)))
     return e.raw("out", "{\"asset\":" + quote(asset) + ",\"amount\":\"0\",\"self\":true}").raw("in", "[]").done();
   e.raw("out", leg(asset, amount));
@@ -710,7 +700,6 @@ void require(bool ok, const char* message) {
   if (!ok) throw Fail(message);
 }
 
-// Builds and keeps a transaction; `check` compares it with what was asked for. Nothing is sent.
 Built prepare(const char* method, Params& q, const std::function<void(Built&, const Val&)>& check) {
   discard();
   Reply r;
@@ -779,7 +768,6 @@ Built prepare_convert(Params& q, const std::string& from, const std::string& to,
     require(text(s, "from_asset") == from && text(s, "to_asset") == to, "Built conversion uses different assets");
     b.amount = atoms(s, "amount_in");
     require(b.amount == amount, "Built conversion spends a different amount");
-    // named only when it is not this wallet
     const std::string paid = text_or(s, "destination", "");
     require(paid.empty() ? is_own(address) : paid == address, "Built conversion pays a different address");
     b.minted = atoms(s, "amount_out");
@@ -852,7 +840,6 @@ struct Coin {
   std::string key;
 };
 
-// unspent, unlocked coins of the main account, largest first
 std::vector<Coin> coins(const std::string& asset) {
   check_asset(asset);
   thaw_leftovers();
@@ -876,8 +863,6 @@ std::string m_coins(const Val& p) {
   return out + "]}";
 }
 
-// Joins up to `max` coins under `below`, the largest first, at the own address. The library picks the coins itself:
-// one that covers the amount, else the largest first. So the big ones are frozen while it builds.
 std::string m_prepare_combine(const Val& p) {
   need_wallet();
   discard();
@@ -889,7 +874,7 @@ std::string m_prepare_combine(const Val& p) {
   if (small.size() < 2) throw Fail("Nothing to combine");
 
   struct Thaw {
-    ~Thaw() { try { thaw_leftovers(); } catch (...) {} }   // tried again before the next use
+    ~Thaw() { try { thaw_leftovers(); } catch (...) {} }
   } thaw;
   if (!big.empty()) thaw_needed = true;
   for (const Coin& c : big) freeze(c.key, true);
@@ -903,7 +888,6 @@ std::string m_prepare_combine(const Val& p) {
     } else {
       uint64_t sum = 0;
       for (size_t i = 0; i < max; i++) sum = add(sum, small[i].amount);
-      // room for the fee, but more than the largest coin alone
       b = prepare_transfer(q, asset, {{own, sum - std::min(sum / 100, (sum - small[0].amount) / 2)}});
     }
   } catch (const Fail& e) {
@@ -940,7 +924,6 @@ std::string m_relay() {
     if (l.empty()) odd_answer();
   } catch (const Fail& e) {
     const std::string why = e.what();
-    // sent but not saved, or an answer that makes no sense, is uncertain too
     if (e.code != kUncertain && e.code != kPartly && e.code != kBroken && e.code < 1000 && why.find("was relayed") == std::string::npos) throw;
     throw Fail("Broadcast status uncertain: " + why, e.code == kPartly ? kPartly : kUncertain);
   }

@@ -20,7 +20,6 @@ if(AEOLUS_TEST_STAGENET)
 endif()
 target_link_libraries(aeolus-engine PRIVATE "${ZEPHYR_FFI_LIB}")
 
-# macos/check_hardening.sh verifies the result.
 include(CheckPIESupported)
 check_pie_supported()
 set_target_properties(aeolus-engine PROPERTIES POSITION_INDEPENDENT_CODE ON)

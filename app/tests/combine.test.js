@@ -48,12 +48,11 @@ class FakeEngine extends EventEmitter {
     }
     return {};
   }
-  // the engine keeps the coins of a refused batch until it is abandoned
   free() { const left = this.coins.slice(); for (const a of Object.values(this.held).flat()) left.splice(left.indexOf(a), 1); return left; }
 }
 
 const made = [];
-test.afterEach(() => { for (const w of made.splice(0)) { w.combine.sleep(false); w.combine.close(); } });   // a failed test must not run on
+test.afterEach(() => { for (const w of made.splice(0)) { w.combine.sleep(false); w.combine.close(); } });
 async function until(what, ok) {
   for (const end = Date.now() + 20_000; !(await ok());) {
     if (Date.now() > end) throw new Error('waited too long for: ' + what);
@@ -344,7 +343,7 @@ test('combine: quitting while a batch is being built sends nothing more, one on 
     const t = make(Array(600).fill(1000));
     let quit, saves = 0;
     t.engine.hook = (m) => {
-      if (m === 'close') saves++;   // the engine writes its file
+      if (m === 'close') saves++;
       if (m === at && t.engine.relayed.length === 1 && !quit) { saves = 0; quit = t.w.shutdown(); }
     };
     await run(t);

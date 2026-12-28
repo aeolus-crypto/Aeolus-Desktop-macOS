@@ -23,7 +23,6 @@ function writeAtomic(file, data) {
   }
 }
 
-// Windows needs several tries when a virus scanner holds the file.
 const retryBusy = (work) => work();
 
 function withTemps(file) {

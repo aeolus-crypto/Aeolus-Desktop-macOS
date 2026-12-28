@@ -1,6 +1,3 @@
-# A small stand-in for a mainnet node: blocks 899500 up to a tip, with coins for one wallet. For tests only.
-#   mainnet_sim.py <address>  <view secret>     needs pynacl and pycryptodome
-# The pricing records are not signed: it can be scanned, not spent from.
 import http.server
 import json
 import struct
@@ -60,7 +57,6 @@ class U8(int):
     pass
 
 
-# the binary format of the node's .bin calls
 def size(n):
     return struct.pack("<B", n << 2) if n < 64 else struct.pack("<H", n << 2 | 1) if n < 16384 else struct.pack("<I", n << 2 | 2)
 

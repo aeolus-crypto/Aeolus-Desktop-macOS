@@ -22,7 +22,7 @@ class Engine extends EventEmitter {
     this.binary = binary;
     this.log = log;
     this.network = network;
-    this.folder = folder;   // the only one the engine can use
+    this.folder = folder;
     this.proc = null;
     this.nextId = 1;
     this.pending = new Map();

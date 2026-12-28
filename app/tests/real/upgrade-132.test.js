@@ -1,9 +1,4 @@
 'use strict';
-// A wallet made by the released 1.3.2 (its app code and its engine) is opened by this version, with interruptions.
-//   AEOLUS_132_SRC      app/src of v1.3.2
-//   AEOLUS_132_ENGINE   aeolus-engine of v1.3.2
-//   AEOLUS_ENGINE       aeolus-engine as released, not the stagenet one
-//   AEOLUS_TEST_PYTHON  a python3 with pynacl and pycryptodome
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -37,7 +32,6 @@ test('upgrade of a real 1.3.2 wallet', { skip: !(SRC && OLD && NEW && PY) && 'ne
     const sealer = new Sealer(path.join(dir, 'secure'), fakePlatform), st = (n) => new SealedStore(sealer, n);
     const events = [], logs = [], log = (s) => logs.push(s);
     const e = new Engine(bin, { log, folder: path.join(dir, 'zephyr') });
-    // the app's own gateway and its check of who connects; only its way out leads to the stand-in
     const gateway = new Gateway({ autoTrust: true, tor: null, pins: st('pins'), getTorMode: () => 'off', log, allowedPids: h.LSOF ? () => [process.pid, e.proc && e.proc.pid] : null });
     gateway._upstream = () => new Promise((res, rej) => { const s = net.connect(proxy.address().port, '127.0.0.1', () => res(s)); s.once('error', rej); });
     const w = new WalletPlugin({ engine: e, gateway, tor: null, auth: new NativeAuth(st('auth')), vault: st('vault'), sealer, page: st('web'), dataDir: dir, emit: (x) => events.push(x), log });

@@ -13,7 +13,6 @@ const fakePlatform = { seal: (b) => Buffer.from(b).map((x) => x ^ 0x5a), unseal:
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-ks-'));
 const PIN = '258147', NEW_PIN = '369258';
 
-// keeps the password in the wallet file, as the real one does in its own way
 class FakeEngine extends EventEmitter {
   constructor() { super(); this.passwords = []; this.wallet = null; }
   async call(m, p = {}) {
@@ -391,7 +390,7 @@ test('a stop sent while the engine is still connecting ends the sync, and no fur
     if (m === 'stop_syncing') { if (end) end({ height: 10, daemonHeight: 99, fetched: 5, rolledBack: 0, cancelled: true, done: true }); return {}; }
     if (m !== 'sync') return call.call(this, m, p);
     steps++;
-    await new Promise((r) => setTimeout(r, 60));      // a stop before this has no effect in the engine
+    await new Promise((r) => setTimeout(r, 60));
     return new Promise((r) => { end = r; });
   };
   w.stopRepeat = 20;

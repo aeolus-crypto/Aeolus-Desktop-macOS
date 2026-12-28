@@ -1,4 +1,3 @@
-// What the sandbox of this platform lets through, for tests only.
 #include <string>
 
 #if defined(__APPLE__)
@@ -25,7 +24,6 @@ bool refused(const char* path, int flags) {
   return fd < 0 && errno == EPERM;
 }
 
-// errno of a connection attempt; nothing listens at either address
 int reach(const char* ip) {
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in to{};

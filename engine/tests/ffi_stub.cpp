@@ -1,5 +1,3 @@
-// Stands in for libzephyr_wallet_ffi in the tests of aeolus-engine. No platform code here.
-// Coins 7000, 5000, 3000 of ZPH, and 100000 (big). The label of create_subaddress sets how relay_prepared ends.
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -18,7 +16,7 @@ using Doc = rapidjson::Document;
 struct Coin { std::string key; unsigned long long amount; bool frozen; };
 struct Wallet {
   std::string password, mnemonic, daemon, relay = "ok", freezes, prepared;
-  std::vector<Coin> coins{{"k7", 7000, false}, {"k5", 5000, false}, {"k3", 3000, false}, {"k100", 100000, true}};   // frozen by a crash
+  std::vector<Coin> coins{{"k7", 7000, false}, {"k5", 5000, false}, {"k3", 3000, false}, {"k100", 100000, true}};
   bool open = false;
   int subaddresses = 1, ids = 0;
 };

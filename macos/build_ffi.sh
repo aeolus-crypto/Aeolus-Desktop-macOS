@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Builds libzephyr_wallet_ffi from the pinned commits into macos/work/ffi/<arch>-<macOS>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 . "$ROOT/macos/ffi.env"
@@ -24,7 +23,6 @@ STAMP="$(cat "$ROOT/macos/ffi.env" "$0" | shasum -a 256 | cut -d' ' -f1)"
 check() {
   local N
   [ "$(lipo -archs "$OUT/$LIB" | tr -d ' ')" = "$A" ] || { echo "$LIB is not $A" >&2; return 1; }
-  # both load commands: LC_BUILD_VERSION (minos) and LC_VERSION_MIN_MACOSX (version)
   N="$(otool -l "$OUT/$LIB" | awk '
     $1=="cmd"{c=$2}
     (c=="LC_BUILD_VERSION" && $1=="minos") || (c=="LC_VERSION_MIN_MACOSX" && $1=="version"){print $2}' |
@@ -54,7 +52,6 @@ while read -r NAME TAG SHA; do
 done <<<"$FFI_REPOS"
 
 rustup toolchain install "$RUST_VERSION" --profile minimal --target "$TRIPLE"
-# cargo does not notice a changed deployment target, so each one has its own folder
 export MACOSX_DEPLOYMENT_TARGET="$MIN" RUSTUP_TOOLCHAIN="$RUST_VERSION" CARGO_TARGET_DIR="$WORK/ffi-build/$A-$MIN"
 export CARGO_ENCODED_RUSTFLAGS="$(printf -- '--remap-path-prefix=%s=src\037--remap-path-prefix=%s=cargo' "$SRC" "${CARGO_HOME:-$HOME/.cargo}")"
 unset RUSTFLAGS CFLAGS CPPFLAGS LDFLAGS CPATH LIBRARY_PATH

@@ -1,5 +1,4 @@
 'use strict';
-// First start after 1.3.2 and older: their files (keys.bin, cache.bin) can't be read, the wallet is built from the seed.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -15,7 +14,6 @@ const PIN = '258147', TIP = 5000, START = 1000, SEED = 'seed words', ADDR = 'ZEP
 const fakePlatform = { seal: (b) => Buffer.from(b).map((x) => x ^ 0x5a), unseal: (b) => Buffer.from(b).map((x) => x ^ 0x5a) };
 const err = (m, code) => Object.assign(new Error(m), { answered: true, code });
 
-// A chain with one coin at block 1500 and one at 4500, and the engine's file with the height it got to.
 class FakeEngine extends EventEmitter {
   constructor(chain) { super(); this.chain = chain; this.calls = []; this.file = null; }
   save() { fs.writeFileSync(this.file, JSON.stringify(this.st)); }
@@ -62,7 +60,6 @@ function start(dir, chain = { up: true, synced: true }) {
   return { w, engine, events, chain, notified, open: (mnemonic = SEED) => w.openWallet({ config: { mnemonic, restoreHeight: START }, expectAddress: ADDR }) };
 }
 
-// what 1.3.2 left behind
 function old() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aeo-up-')), a = start(dir);
   assert.ok(a.w.enrollSendPin({ pin: PIN }).ok);
@@ -118,7 +115,6 @@ test('upgrade: cut off at every engine call and every write, it still ends with 
       hit = false;
       const dir = old();
       let a = await unlocked(dir), n = 0;
-      // from the cut on nothing works any more, as in a crash
       const cut = () => { if (hit || ++n === at) { hit = true; throw new Error('cut off'); } };
       if (kind === 'engine') a.engine.hook = cut;
       else fs.renameSync = (...x) => { cut(); return rename(...x); };

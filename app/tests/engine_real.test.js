@@ -1,5 +1,4 @@
 'use strict';
-// The built engine with the app's own wallet code, without a network. build_app.sh sets AEOLUS_ENGINE.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

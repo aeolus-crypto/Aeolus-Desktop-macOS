@@ -2817,7 +2817,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
 let _netState = 'sync', _netMsg = 'Connecting...';
 var _daemonUnsynced = false;
-var _scanOpen = true;   // the saved height and balance say nothing until the engine has finished a scan
+var _scanOpen = true;
 var _syncCurN = 0, _syncTipN = 0;
 function setSyncBlocks(cur, tip){
   _syncCurN = Number(cur) || 0; _syncTipN = Number(tip) || 0;
@@ -2956,7 +2956,6 @@ function _checkScanResult(){
     toast('Your balance is lower than before the scan. If you spent nothing in the meantime, rescan from an earlier block in Settings.', 20000);
   }
 }
-// a saved start above a known payment would leave that payment out
 function _scanStart(){
   var h = (W.wallet && W.wallet.restoreHeight > 0) ? W.wallet.restoreHeight : 0;
   (W.transactions||[]).forEach(function(t){ if(t.confirmed !== false && t.height > 0 && t.height < h) h = t.height; });
@@ -4877,7 +4876,6 @@ async function doRescan(fromZero){
     });
   }, 300);
 }
-// Never up: a wallet rebuilt from the seed would miss the coins before it.
 function _lowerStart(h){ if(W.wallet && W.wallet.restoreHeight > h) W.wallet.restoreHeight = h; }
 var _rescanBusy = false, _rescanGen = 0, _rescanRefreshTimer = 0;
 async function _nativeRescan(h, label){

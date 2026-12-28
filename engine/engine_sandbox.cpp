@@ -22,7 +22,6 @@ namespace engine_sandbox {
 
 namespace {
 
-// async-signal-safe, no process data
 void write_fixed(const char* s) {
   size_t n = std::strlen(s);
   while (n > 0) {
@@ -44,7 +43,6 @@ void on_fatal(int sig) {
 }
 
 [[noreturn]] void on_terminate() {
-  // e.what() could carry a secret
   write_fixed("aeolus-engine: unhandled exception, exiting without a dump\n");
   _exit(128 + SIGABRT);
 }
@@ -102,7 +100,6 @@ void lock_down(Status& s) {
       "(allow file* (subpath (param \"WALLET\")))\n"
       "(deny network*)\n"
       "(allow network-outbound (remote ip \"localhost:*\"))\n";
-  // Seatbelt compares real paths. Without a folder there is no file access.
   char wallet[PATH_MAX];
   const char* dir = std::getenv("AEOLUS_WALLET_DIR");
   if (!dir || !realpath(dir, wallet) || std::strcmp(wallet, "/") == 0) std::strcpy(wallet, "/dev/null");
