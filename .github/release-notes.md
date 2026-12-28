@@ -11,6 +11,7 @@ What happens after the update:
 - Enter your PIN or passphrase, as always. The app needs it to set up your wallet for the new engine.
 - Your wallet is then scanned one time. This can take a few minutes, or much longer if your wallet is old or you use Tor. You can lock or quit the app, the scan goes on where it stopped.
 - Until the scan is finished you see your last known balance, and you can't send, swap or combine coins.
+- If the app says that your balance is lower than before the scan, use Rescan in Settings and choose an earlier block. Your coins are not lost.
 - Your coins, addresses, seed phrase and PIN stay the same. The files of the old version stay on your Mac until you delete the wallet in the app.
 
 Good to know:

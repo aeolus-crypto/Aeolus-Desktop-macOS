@@ -2817,6 +2817,7 @@ document.addEventListener('DOMContentLoaded',function(){
 
 let _netState = 'sync', _netMsg = 'Connecting...';
 var _daemonUnsynced = false;
+var _scanOpen = true;   // the saved height and balance say nothing until the engine has finished a scan
 var _syncCurN = 0, _syncTipN = 0;
 function setSyncBlocks(cur, tip){
   _syncCurN = Number(cur) || 0; _syncTipN = Number(tip) || 0;
@@ -2826,7 +2827,8 @@ function setSyncBlocks(cur, tip){
 
 function setNet(s, msg){
   if(_daemonUnsynced && s === 'ok'){ s = 'warn'; msg = 'Node syncing…'; }
-  if(!_daemonUnsynced && s !== 'ok' && s !== 'err' && s !== 'warn' && _syncTipN > 0 && (_syncTipN - _syncCurN) <= 2){ s = 'ok'; msg = 'Synced'; }
+  if(_scanOpen && s === 'ok'){ s = 'sync'; msg = 'Syncing...'; }
+  if(!_daemonUnsynced && !_scanOpen && s !== 'ok' && s !== 'err' && s !== 'warn' && _syncTipN > 0 && (_syncTipN - _syncCurN) <= 2){ s = 'ok'; msg = 'Synced'; }
   _netState = s; _netMsg = msg;
 
   var dotClass = 'nd ' + (s === 'ok' ? 'nok' : s === 'err' ? 'nerr' : 'nsync');
@@ -2942,8 +2944,24 @@ function loadEngine(){
 var _walletOpen = false;
 var _listenerRegistered = false;
 var _connectedDaemonUrl = '';
-var _outputHeights = new Set();
-var _outputTxids = {};
+
+var _preScanTot = null;
+function _totals(){
+  return ['ZPH','ZSD','ZRS','ZYS'].map(function(k){ return (W.balances[k]||0) + ((W.lockedBals && W.lockedBals[k])||0); });
+}
+function _checkScanResult(){
+  var before = _preScanTot;
+  _preScanTot = null;
+  if(before && _totals().some(function(v, i){ return v < before[i] - 0.000001; })){
+    toast('Your balance is lower than before the scan. If you spent nothing in the meantime, rescan from an earlier block in Settings.', 20000);
+  }
+}
+// a saved start above a known payment would leave that payment out
+function _scanStart(){
+  var h = (W.wallet && W.wallet.restoreHeight > 0) ? W.wallet.restoreHeight : 0;
+  (W.transactions||[]).forEach(function(t){ if(t.confirmed !== false && t.height > 0 && t.height < h) h = t.height; });
+  return h;
+}
 
 async function openFullWallet() {
   if(_useWorker && _walletOpen){
@@ -2952,8 +2970,7 @@ async function openFullWallet() {
   }
   {
     await loadEngine();
-    var birthday = (W.wallet && W.wallet.restoreHeight > 0) ? W.wallet.restoreHeight : 0;
-    var restoreH = birthday;
+    var restoreH = _scanStart();
     window._intentionalRescan = false;
     if((!W.wallet.mnemonic || W.wallet.mnemonic.trim().split(' ').length < 25) && W.pin){
       console.log('[WORKER] Mnemonic missing/short — attempting decryption. W.pin=SET encKey='+!!localStorage.getItem(_ENC_MNEMONIC_KEY));
@@ -2989,10 +3006,11 @@ async function openFullWallet() {
       _cfg = {path:'',password:'',networkType:0,primaryAddress:W.wallet.address,privateViewKey:W.wallet.viewKey,restoreHeight:restoreH,server:{uri:fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443')}};
       console.log('[WORKER] View-only wallet, restoreH='+restoreH);
     }
-    _wSyncStartBals = {ZPH:0, ZSD:0, ZRS:0, ZYS:0}; _wSyncStartTot = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
     _cfg.subaddresses = _subStore().list.reduce(function(m, x){ return Math.max(m, x.i); }, 0);
     var _opened = await _wCmd('openWallet', {config:_cfg});
-    if(_opened && _opened.scanning) toast('Your wallet is being scanned. Until that is finished you see your last known balance.', 8000);
+    _scanOpen = !!(_opened && _opened.unfinished);
+    _preScanTot = _opened && _opened.scanning ? _totals() : null;
+    if(_preScanTot) toast('Your wallet is being scanned. Until that is finished you see your last known balance.', 8000);
     _walletOpen = true;
     _listenerRegistered = false;
     _connectedDaemonUrl = '';
@@ -3025,68 +3043,14 @@ function _wCmd(cmd, params){
   });
 }
 
-var _wSyncTxMap = {};
-var _wTxNet = {};
-var _wTxHandledOpt = {};
-var _wPendingH = 0;
-var _wPendingT = 0;
 var _wLastProgressUI = 0;
 var _lastProgressSave = 0;
-var _wSyncStartBals = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-var _wSyncStartTot  = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
 
 function _wHandleBalancesChanged(d){
-    var a1=d.a1, a2=d.a2, a3=d.a3;
-    var totalBal = fromAtoms(a1 || 0);
-    var _hasU = (a2 !== undefined && a2 !== null && String(a2) !== '');
-    var unlockedBal = fromAtoms(_hasU ? a2 : (a1||0));
-    var newBal = unlockedBal;
-    var key = null;
-    // never map V1 'ZEPH' to V2 'ZPH'
-    if(a3==='ZPH'||a3===0) key='ZPH';
-    else if(a3==='ZSD'||a3===1) key='ZSD';
-    else if(a3==='ZRS'||a3===2) key='ZRS';
-    else if(a3==='ZYS'||a3===3) key='ZYS';
-    if(!key) return;
-    var delta = totalBal - (_wSyncStartTot[key]||0);
-    _wSyncStartTot[key] = totalBal;
-    _wSyncStartBals[key] = newBal;
-    W.balances[key] = newBal;
-    W._chainBal = W._chainBal || {}; W._chainBal[key] = newBal;
-    W.lockedBals[key] = Math.max(0, totalBal - unlockedBal);
-    var _txH = _wPendingH > 0 ? _wPendingH : (W.scanHeight > 0 ? W.scanHeight : 1);
-    console.log('[CB] balancesChanged key='+key+' newBal='+newBal.toFixed(6)+' delta='+delta.toFixed(6)+' txH='+_txH);
-    var txKey = 'h'+_txH+'_'+key;
-    _wTxNet[txKey] = (_wTxNet[txKey]||0) + delta;
-    var net = _wTxNet[txKey];
-    if(_wTxHandledOpt[txKey]){
-      return;
-    }
-    if(net < -0.000001){
-      var _pend = (W.transactions||[]).filter(function(t){return t.type==='out'&&t.asset===key&&t.confirmed===false;});
-      if(_pend.length){
-        _pend[0].confirmed = true; if(!_pend[0].height) _pend[0].height=_txH;
-        _wTxHandledOpt[txKey] = true; delete _wSyncTxMap[txKey];
-        console.log('[CB] confirmed pending OUT '+key+' amount='+_pend[0].amount);
-      } else {
-        _wSyncTxMap[txKey] = {
-          type:'out', asset:key, amount:Math.abs(net),
-          timestamp:_wPendingT||(_wSyncTxMap[txKey]&&_wSyncTxMap[txKey].timestamp)||Math.floor(Date.now()/1000),
-          txid:(_outputTxids[_txH]||''), confirmed:true, height:_txH, fee:0
-        };
-        console.log('[CB] OUT tx (net) '+key+' amount='+Math.abs(net).toFixed(6));
-      }
-    } else if(net > 0.000001){
-      _wSyncTxMap[txKey] = {
-        type:'in', asset:key, amount:net,
-        timestamp:_wPendingT||(_wSyncTxMap[txKey]&&_wSyncTxMap[txKey].timestamp)||Math.floor(Date.now()/1000),
-        txid:(_outputTxids[_txH]||''), confirmed:true, height:_txH, fee:0
-      };
-      console.log('[CB] IN tx (net) '+key+' amount='+net.toFixed(6));
-    } else {
-      delete _wSyncTxMap[txKey];
-      console.log('[CB] net≈0 — no tx entry');
-    }
+  var key = d.a3, unlocked = fromAtoms(d.a2 || 0);
+  W.balances[key] = unlocked;
+  W._chainBal = W._chainBal || {}; W._chainBal[key] = unlocked;
+  W.lockedBals[key] = Math.max(0, fromAtoms(d.a1 || 0) - unlocked);
 }
 
 function _wOnMessage(ev){
@@ -3123,17 +3087,6 @@ function _wOnMessage(ev){
     try{ _wHandleBalancesChanged(d); }catch(e){ console.warn('[CB] balancesChanged handler error:', e && e.message); }
     return;
   }
-  if(d.type === 'outputReceived' || d.type === 'outputSpent'){
-    var h = d.height;
-    if(h){
-      _outputHeights.add(h);
-      _wPendingH = h;
-      _wPendingT = Math.floor(Date.now()/1000);
-      if(d.txid) _outputTxids[h] = d.txid;
-    }
-    return;
-  }
-
   if(d.type === 'log'){
     console.log('[WORKER] '+d.message);
   }
@@ -3233,19 +3186,7 @@ async function doBlockchainSync(){
           }catch(e){ _wChainTip = 0; }
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after tip'); return; }
 
-          _wSyncTxMap = {};
-          _wTxNet = {}; _wTxHandledOpt = {};
-          _outputHeights = new Set();
-          _outputTxids = {};
-          _wPendingH = 0; _wPendingT = 0; _wLastProgressUI = 0;
-          _wSyncStartBals = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-          _wSyncStartTot  = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-          ['ZPH','ZSD','ZRS','ZYS'].forEach(function(k){
-            var hasConfirmedTx = (W.transactions||[]).some(function(t){ return t.asset===k && t.confirmed!==false; });
-            if(hasConfirmedTx){ _wSyncStartBals[k] = W.balances[k]||0; _wSyncStartTot[k] = (W.balances[k]||0)+((W.lockedBals&&W.lockedBals[k])||0); }
-          });
-          console.log('[SYNC-W] syncStartBals='+JSON.stringify(_wSyncStartBals)+' (0 means missing txs will be recreated)');
-
+          _wLastProgressUI = 0;
           var url = fixNodeUrl(W.nodeUrl||'https://node.lateo.dev:443');
           if(_connectedDaemonUrl !== url){
             await _wCmd('setDaemon', {url:url, user:'', pass:''});
@@ -3267,7 +3208,8 @@ async function doBlockchainSync(){
             try{ toast('This node is still catching up — balances may be behind. Try Auto Pick Best.', 5000); }catch(e){}
           }
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after sync'); return; }
-          if(_syncRes && _syncRes.unfinished && !_syncAbort){
+          _scanOpen = !!(_syncRes && _syncRes.unfinished);
+          if(_scanOpen && !_syncAbort){
             console.log('[SYNC] the scan is not finished yet, going on');
             if(_nodeSyncing) setNet('warn', 'Node syncing…'); else setNet('sync', 'Syncing...');
             clearTimeout(_nextSyncTimer);
@@ -3278,49 +3220,8 @@ async function doBlockchainSync(){
           }
 
           if(_syncAbort){
-            var _abortTxs = Object.values(_wSyncTxMap);
-            console.log('[SYNC-W] Aborted — merging '+_abortTxs.length+' accumulated entries before bailing');
-            if(_abortTxs.length > 0 && !_histFromWallet()){
-              var _abortMap = {};
-              (W.transactions||[]).forEach(function(t){
-                var k = (t.confirmed===false && t.txid) ? 'pending_'+t.txid+'_'+t.type+'_'+(t.asset||'ZPH') : 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
-                if(_abortMap[k]) k += '_'+t.txid;
-                _abortMap[k] = t;
-              });
-              _abortTxs.forEach(function(t){ _abortMap['h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH')] = t; });
-              W.transactions = Object.values(_abortMap).sort(function(a,b){ return (b.timestamp||0)-(a.timestamp||0); });
-              console.log('[SYNC-W] After abort-merge: txs='+W.transactions.length);
-            }
             save(); return;
           }
-
-          if(!_histFromWallet()) try {
-            var callbackTxs = Object.values(_wSyncTxMap);
-            console.log('[SYNC-W] merge: callback=' + callbackTxs.length + ', existing=' + W.transactions.length);
-            (W.transactions||[]).forEach(function(t){ console.log('[SYNC-W] PRE-MERGE tx: '+t.type+'|'+(t.asset||'?')+'|h'+(t.height||0)+'|conf='+(t.confirmed===false?'PEND':'OK')+'|txid='+_truncTxid(t.txid)); });
-            if(callbackTxs.length > 0){
-              var mergedMap = {};
-              W.transactions.forEach(function(t){
-                var k;
-                if(t.confirmed === false && t.txid && (t.txid.indexOf('pending') === 0 || /^[0-9a-fA-F]{64}$/.test(t.txid))){
-                  k = 'pending_'+t.txid+'_'+t.type+'_'+(t.asset||'ZPH');
-                  console.log('[SYNC-W] Preserving PENDING tx with key:', k.slice(0,30));
-                } else {
-                  k = 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
-                }
-                if(mergedMap[k]) k += '_'+t.txid;
-                mergedMap[k] = t;
-              });
-              callbackTxs.forEach(function(t){
-                var k = 'h'+(t.height||0)+'_'+t.type+'_'+(t.asset||'ZPH');
-                mergedMap[k] = t;
-              });
-              W.transactions = Object.values(mergedMap).sort(function(a,b){ return (b.timestamp||0)-(a.timestamp||0); });
-            }
-            try{ _foldFeeRows(); }catch(e){}
-            console.log('[SYNC-W] after merge: txs=' + W.transactions.length);
-            (W.transactions||[]).forEach(function(t){ console.log('[SYNC-W] POST-MERGE tx: '+t.type+'|'+(t.asset||'?')+'|h'+(t.height||0)+'|conf='+(t.confirmed===false?'PEND':'OK')+'|txid='+_truncTxid(t.txid)); });
-          } catch(mergeErr) { console.warn('[SYNC-W] merge error:', mergeErr.message); }
 
           try{ await fetchTxsFromDaemon(); }catch(e){ console.warn('[SYNC] tx times error:', e.message); }
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after timestamps'); return; }
@@ -3336,16 +3237,12 @@ async function doBlockchainSync(){
             Object.keys(W.balances).forEach(function(k){ W.balances[k]=Math.max(0,W.balances[k]); });
           }
 
-          if(_histFromWallet()){
-            var _rb = false;
-            try{ _rb = await _rebuildHistoryFromWallet(); }catch(e){ console.warn('[HIST-W] rebuild failed:', e && e.message); }
-            if(!_rb) await fillTxids();
-          } else {
-            await fillTxids();
-          }
+          var _rb = false;
+          try{ _rb = await _rebuildHistoryFromWallet(); }catch(e){ console.warn('[HIST-W] rebuild failed:', e && e.message); }
+          if(!_rb) await fillTxids();
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after fillTxids'); return; }
 
-          await _applyNativeBalances();
+          if(await _applyNativeBalances()) _checkScanResult();
           if(_gen !== _syncGen){ console.log('[SYNC] stale sync ended after balances'); return; }
           if(W._chainBal){ Object.keys(W._chainBal).forEach(function(k){ W.balances[k] = W._chainBal[k]; }); }
           if(!_nodeSyncing){ W.scanHeight = _wChainTip || W.scanHeight; }
@@ -4128,7 +4025,6 @@ async function _swapReserveCheck(from, to){
   return { block: bad.length > 0, msg: what + ' ' + need + ' (now ' + pct + ').' };
 }
 
-function _histFromWallet(){ return true; }
 function _buildWalletHistory(list, prevRows, nowSec){
   var key = _v2Name;
   nowSec = nowSec || Math.floor(Date.now()/1000);
@@ -4196,7 +4092,6 @@ function _buildWalletHistory(list, prevRows, nowSec){
   return {rows:rows, dropped:dropped};
 }
 async function _rebuildHistoryFromWallet(){
-  if(!_histFromWallet()) return false;
   var r = await _withTimeout(_wCmd('getTxHistory', {}), 15000);
   if(!r || !Array.isArray(r.txs)) return false;
   if(r.viewOnly){ console.warn('[HIST-W] wallet is view-only — keeping the current list'); return false; }
@@ -4920,10 +4815,10 @@ async function doRescan(fromZero){
   var h = fromZero ? 0 : _readHeight('rescan-height');
   var label = h > 0 ? 'block ' + h.toLocaleString() : 'block 0';
   console.log('[RESCAN] requested from block ' + h + ' (typed "' + (inp ? inp.value : '') + '", fromZero=' + !!fromZero
-    + ', wallet start ' + ((W.wallet && W.wallet.restoreHeight) || 0) + ', histFromWallet=' + _histFromWallet() + ', walletOpen=' + !!_walletOpen + ')');
+    + ', wallet start ' + ((W.wallet && W.wallet.restoreHeight) || 0) + ', walletOpen=' + !!_walletOpen + ')');
   if(_cmbRun){ toast('Your coins are being combined. Press Stop on the Swap page first, then rescan.', 5000); return; }
   var _P = (typeof _zwPlugin === 'function') ? _zwPlugin() : null;
-  if(_histFromWallet() && _walletOpen && _P && typeof _P.rescanWallet === 'function'){
+  if(_walletOpen && _P && typeof _P.rescanWallet === 'function'){
     if(await _nativeRescan(h, label)) return;
     console.warn('[RESCAN] native rescan failed — falling back to rebuilding from the seed');
   }
@@ -4947,13 +4842,8 @@ async function doRescan(fromZero){
   pauseSync().catch(function(){});
   stopSyncUI();
 
-  W.balances = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-  W.lockedBals = {ZPH:0, ZSD:0, ZRS:0, ZYS:0};
-  W.transactions = [];
-  try{ localStorage.removeItem(_TXBAK_KEY); }catch(e){}
+  _scanOpen = true;
   W.scanHeight = h;
-  updBals();
-  renderRecentTxs();
 
   var _nd = document.getElementById('netdot');
   if(_nd) _nd.className = 'nd nsync';
@@ -4995,7 +4885,7 @@ async function _nativeRescan(h, label){
   var gen = ++_rescanGen;
   var prevScan = W.scanHeight, prevIntent = window._intentionalRescan, prevPending = null;
   try{ prevPending = localStorage.getItem('zw_full_rescan_pending'); }catch(e){}
-  _rescanBusy = true;
+  _rescanBusy = true; _scanOpen = true;
   clearTimeout(_rescanRefreshTimer);
   _syncGen++; _syncAbort = true; _syncFailCount = 0;
   clearTimeout(_nextSyncTimer);
@@ -5087,8 +4977,7 @@ async function doWipe(opts){
   _walletOpen = false; _listenerRegistered = false; _connectedDaemonUrl = '';
   _debugLog = []; _sendSessionLog = []; _sendSessionActive = false;
   _resetLogBuffer();
-  _wSyncTxMap = {}; _wTxNet = {}; _wTxHandledOpt = {};
-  _outputHeights = new Set(); _outputTxids = {};
+  _scanOpen = true; _preScanTot = null;
   _fixTsRan = false;
   _pepperCache = null; _kdfCache = {};
   curWallet = null; _preGen = null;

@@ -237,12 +237,12 @@ class WalletPlugin {
       const uri = (config.server && config.server.uri) || this.nodeUrl || DEFAULT_NODE;
       if (!(await this._openStored(password, expectAddress))) await this._restore(password, config, expectAddress);
       try {
-        const count = Math.min(5000, Math.floor(Number(config.subaddresses)) || 0);
+        const count = Math.min(4999, Math.floor(Number(config.subaddresses)) || 0);
         if (count > 0) await this._call('create_subaddress', { minCount: count + 1 });
         await this._connect(uri);
         this.lastProgress = 0;
         const info = await this._call('info');
-        return { address: info.address || '', viewKey: info.viewKey || '', viewOnly: !!info.viewOnly, scanning: !!(this.scan && this.scan.hold) };
+        return { address: info.address || '', viewKey: info.viewKey || '', viewOnly: !!info.viewOnly, scanning: !!(this.scan && this.scan.hold), unfinished: !!this.scan };
       } catch (e) { await this._closeNow(); throw e; }
     });
   }

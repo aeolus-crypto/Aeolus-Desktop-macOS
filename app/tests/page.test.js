@@ -176,7 +176,7 @@ test('nothing opens or syncs the wallet from the page while it is locked', async
     W: { wallet: { address: 'Z', viewKey: 'v', mnemonic: null }, pin: null }, localStorage: { getItem: () => null }, _ENC_MNEMONIC_KEY: 'e',
     fixNodeUrl: (u) => u, loadEngine: async () => {}, _startSyncWatchdog() {}, _wCmd: async (c) => { cmds.push(c); },
   });
-  vm.runInContext(fnSrc('openFullWallet') + fnSrc('doBlockchainSync'), ctx);
+  vm.runInContext(fnSrc('_scanStart') + fnSrc('openFullWallet') + fnSrc('doBlockchainSync'), ctx);
   await ctx.doBlockchainSync();
   assert.equal(ctx._syncing, false);
   await assert.rejects(ctx.openFullWallet(), /closed/);
@@ -378,4 +378,48 @@ test('an unfinished scan is never shown as synced', () => {
   const run = html.slice(html.indexOf("await _wCmd('sync', {})"), html.indexOf("setNet('ok','Synced')"));
   const at = run.indexOf('_syncRes.unfinished');
   assert.ok(at > 0 && at < run.indexOf('_applyNativeBalances') && /return;/.test(run.slice(at, run.indexOf('_applyNativeBalances'))));
+});
+
+test('the saved height of the old version does not say synced before the scan is finished', () => {
+  const ctx = vm.createContext({ document: { getElementById: () => null }, window: {}, setText() {}, updatePillText() {},
+    _daemonUnsynced: false, _scanOpen: true, _syncCurN: 902600, _syncTipN: 902600, _netState: '', _netMsg: '' });
+  vm.runInContext(fnSrc('setNet'), ctx);
+  ctx.setNet('sync', 'Connecting...');
+  assert.equal(ctx._netState, 'sync');
+  ctx.setNet('ok', 'Block 1');
+  assert.equal(ctx._netState, 'sync');
+  ctx._scanOpen = false;
+  ctx.setNet('sync', 'Connecting...');
+  assert.equal(ctx._netState, 'ok');
+  assert.match(fnSrc('openFullWallet'), /_scanOpen = !!\(_opened && _opened\.unfinished\)/);
+  assert.match(fnSrc('_nativeRescan'), /_scanOpen = true/);
+  assert.match(fnSrc('doWipe'), /_scanOpen = true/);
+});
+
+test('the scan starts at the first known payment when the saved start is above it, and a rescan never raises the start', () => {
+  const ctx = vm.createContext({ W: { wallet: { restoreHeight: 900 }, transactions: [{ height: 1000 }, { height: 700, confirmed: true }, { height: 5, confirmed: false }, { height: 0 }] } });
+  vm.runInContext(fnSrc('_scanStart'), ctx);
+  assert.equal(ctx._scanStart(), 700);
+  ctx.W.transactions = [];
+  assert.equal(ctx._scanStart(), 900);
+  ctx.W.wallet.restoreHeight = undefined;
+  assert.equal(ctx._scanStart(), 0);
+  for (const f of ['doRescan', '_nativeRescan']) {
+    for (const line of fnSrc(f).split('\n').filter((l) => /restoreHeight = h/.test(l))) assert.match(line, /h < W\.wallet\.restoreHeight/);
+    assert.doesNotMatch(fnSrc(f), /W\.balances = |W\.transactions = /);
+  }
+});
+
+test('a scan that ends with less than before says so', () => {
+  const said = [];
+  const ctx = vm.createContext({ W: { balances: { ZPH: 5 }, lockedBals: { ZPH: 1 } }, toast: (t) => said.push(t), _preScanTot: null });
+  vm.runInContext(fnSrc('_totals') + fnSrc('_checkScanResult'), ctx);
+  ctx._checkScanResult();
+  ctx._preScanTot = ctx._totals(); ctx.W.balances.ZPH = 6; ctx.W.lockedBals.ZPH = 0;
+  ctx._checkScanResult();
+  assert.equal(said.length, 0);
+  ctx._preScanTot = ctx._totals(); ctx.W.balances.ZPH = 0;
+  ctx._checkScanResult();
+  assert.match(said[0], /lower than before/);
+  assert.equal(ctx._preScanTot, null);
 });

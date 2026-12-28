@@ -258,4 +258,4 @@ class Combine {
   }
 }
 
-module.exports = { Combine, Combiner };
+module.exports = { Combine };
