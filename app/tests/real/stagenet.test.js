@@ -252,6 +252,25 @@ test('the whole wallet on a private stagenet', { skip, timeout: 1_500_000 }, asy
     socks.close();
   });
 
+  await t.test('a node shorter than the start block never ends the scan, and a rescan has to reach the old height', async () => {
+    const x = start(), K = await x.w.createKeys(), tip = await node.height();
+    assert.ok(x.w.enrollSendPin({ pin: PIN }).ok);
+    await x.open(K.mnemonic, tip + 30, K.address);
+    const r = await x.w.sync();
+    assert.deepStrictEqual([r.unfinished, r.daemonSynced, r.height], [true, false, tip]);
+    await assert.rejects(x.send('ZPH', B.address, COIN), /still being scanned/);
+    await node.mine(40);
+    await node.pay(K.address, 'ZPH', COIN);
+    await node.mine(12);
+    const was = (await sync(x)).height;
+    assert.strictEqual(sum(await x.w.getBalances(), 'ZPH'), COIN);
+    await x.w.rescanWallet({ height: tip });
+    assert.strictEqual(x.w.scan.from, was);
+    await sync(x);
+    assert.strictEqual(sum(await x.w.getBalances(), 'ZPH'), COIN);
+    await x.quit();
+  });
+
   await t.test('deleting the wallet leaves no file', async () => {
     await a.w.wipe();
     assert.deepStrictEqual(fs.readdirSync(a.w.dir), []);

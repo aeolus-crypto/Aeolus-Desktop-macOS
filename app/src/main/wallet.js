@@ -20,10 +20,12 @@ const NOT_FOUND = 8, WRONG_PASSWORD = 9, STORAGE = 10, DAEMON = 11, NO_WALLET = 
 const BLOCKS_PER_STEP = 999;
 const NODE_IDLE_MS = 20_000;
 const LONG_SCAN_BLOCKS = 720;
+const FRESH_TIP_SECONDS = 7200;
 const USES_NODE = new Set(['sync', 'rescan', 'node', 'prepare_txs', 'prepare_combine', 'relay_prepared', 'reserve_info']);
 const NEEDS_PIN = 'Enter your PIN or passphrase to set up your wallet for this version';
 const NO_SEED = 'The seed phrase saved on this computer could not be read. Your old wallet files are still here. Restore the wallet with your written seed phrase';
 const SCANNING = 'Your wallet is still being scanned. Wait until the scan is finished, then try again';
+const START_TOO_HIGH = 'The start block of this wallet does not exist yet. Rescan from an earlier block in Settings';
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -325,7 +327,10 @@ class WalletPlugin {
     if (r.cancelled || this.stopRequested) return r;
     if (!r.done) { if (r.daemonHeight < r.height) r.daemonSynced = false; return r; }
     r.daemonSynced = await this._nodeSynced();
-    if (this.scan && r.height < this.scan.from) r.daemonSynced = false;
+    if (this.scan && r.height < this.scan.from) {
+      if (await this._startTooHigh(this.scan.from, r.daemonHeight)) throw new Error(START_TOO_HIGH);
+      r.daemonSynced = false;
+    }
     if (this.scan && r.daemonSynced && r.height >= r.daemonHeight) {
       this._setScan(null);
       this.log('scan finished at block ' + r.height);
@@ -341,6 +346,15 @@ class WalletPlugin {
       const i = JSON.parse(r.body).result;
       return i.synchronized !== false && !(Number(i.target_height) > Number(i.height));
     } catch (_) { return undefined; }
+  }
+
+  async _startTooHigh(start, tip) {
+    if (!(start - tip > LONG_SCAN_BLOCKS)) return false;
+    try {
+      const url = this.nodeUrl.replace(/\/+$/, '') + '/json_rpc';
+      const r = await this.gateway.post(url, { jsonrpc: '2.0', id: '0', method: 'get_last_block_header' }, this._viaTor(url) ? 45_000 : 12_000);
+      return Math.abs(Date.now() / 1000 - JSON.parse(r.body).result.block_header.timestamp) < FRESH_TIP_SECONDS;
+    } catch (_) { return false; }
   }
 
   async _news(from, quiet) {
@@ -566,10 +580,11 @@ class WalletPlugin {
       const at = await this._call('node');
       if (at.error || !at.daemonHeight) throw new Error(offline);
       if ((await this._nodeSynced()) === false) throw new Error('The node is still syncing. Nothing was changed, try again later');
-      const from = at.height || at.restoreHeight;
-      h = Math.min(h, from, at.daemonHeight);
+      h = Math.min(h, at.height || at.restoreHeight, at.daemonHeight);
       const before = this.scan;
-      this._setScan(Object.assign({ hold: true }, before));
+      const wanted = (before && before.from) || 0;
+      const reach = (await this._startTooHigh(wanted, at.daemonHeight)) ? 0 : wanted;
+      this._setScan({ hold: before ? before.hold : true, from: Math.max(h, at.height, reach) });
       let r;
       try { r = await this._busy(() => this._resetTo(h)); } catch (e) {
         r = this.open ? await this._call('node').catch(() => null) : null;

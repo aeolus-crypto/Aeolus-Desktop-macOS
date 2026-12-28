@@ -16,6 +16,7 @@ const err = (m, code) => Object.assign(new Error(m), { answered: true, code });
 
 class FakeEngine extends EventEmitter {
   constructor(chain) { super(); this.chain = chain; this.calls = []; this.file = null; }
+  get tip() { return this.chain.tip || TIP; }
   save() { fs.writeFileSync(this.file, JSON.stringify(this.st)); }
   async call(m, p = {}) {
     this.calls.push(m);
@@ -32,14 +33,14 @@ class FakeEngine extends EventEmitter {
     if (m === 'keys' || m === 'set_daemon' || m === 'stop_syncing' || m === 'discard_prepared' || m === 'create_subaddress') return {};
     if (!this.st) throw err('No wallet', 0);
     if (m === 'info') return { address: this.st.seed === SEED ? ADDR : 'ZEPHYR_OTHER', viewKey: 'VK', viewOnly: false };
-    if (m === 'node') return { height: this.st.h, daemonHeight: this.chain.up ? TIP : 0, restoreHeight: this.st.from, error: this.chain.up ? '' : 'down' };
+    if (m === 'node') return { height: this.st.h, daemonHeight: this.chain.up ? this.tip : 0, restoreHeight: this.st.from, error: this.chain.up ? '' : 'down' };
     if (m === 'sync') {
       if (!this.chain.up) throw err('daemon: connection refused', 11);
-      const tip = this.chain.tip || TIP, at = Math.min(tip, this.st.h || this.st.from), to = Math.min(tip, at + p.max);
+      const at = this.st.h || Math.min(this.st.from, this.tip), to = Math.max(at, Math.min(this.tip, at + p.max));
       this.st.h = to; this.save();
-      return { height: to, daemonHeight: tip, fetched: to - at, rolledBack: 0, found: 0, cancelled: false, done: to === tip };
+      return { height: to, daemonHeight: this.tip, fetched: to - at, rolledBack: 0, found: 0, cancelled: false, done: to === this.tip };
     }
-    if (m === 'rescan') { this.st.h = p.height; this.st.from = Math.min(this.st.from, p.height); this.save(); return { height: p.height, daemonHeight: TIP, fetched: 0, cancelled: true, done: true }; }
+    if (m === 'rescan') { this.st.h = p.height; this.st.from = Math.min(this.st.from, p.height); this.save(); return { height: p.height, daemonHeight: this.tip, fetched: 0, cancelled: true, done: true }; }
     const coins = [1500, 4500].filter((h) => h >= this.st.from && h < this.st.h);
     if (m === 'balances') { const z = { ZSD: '0', ZRS: '0', ZYS: '0' }, b = Object.assign({ ZPH: String(coins.length) }, z); return { total: b, unlocked: b }; }
     if (m === 'tx_history') return { txs: coins.filter((h) => h >= (p.minHeight || 0)).map((h) => ({ hash: 'tx' + h, height: h, in: [{ asset: 'ZPH', amount: '1' }] })) };
@@ -52,12 +53,12 @@ function start(dir, chain = { up: true, synced: true }) {
   const engine = new FakeEngine(chain), events = [], notified = [];
   const alerts = new PaymentAlerts({ store: st('alerts'), enabled: () => true, userIsLooking: () => false, notify: (n) => notified.push(n), debounce: 1 });
   const w = new WalletPlugin({
-    engine, gateway: { localBase: async (u) => u, post: async () => { if (!chain.up) throw new Error('down'); return { body: JSON.stringify({ result: { height: TIP, synchronized: chain.synced } }) }; } },
+    engine, gateway: { localBase: async (u) => u, post: async () => { if (!chain.up) throw new Error('down'); return { body: JSON.stringify({ result: { height: chain.tip || TIP, synchronized: chain.synced, block_header: { timestamp: Date.now() / 1000 - (chain.tipAge || 0) } } }) }; } },
     tor: null, auth: new NativeAuth(st('auth')), vault: st('vault'), sealer, page: st('web'), dataDir: dir, log: () => {},
     emit: (e) => events.push(e), onEvent: (e, quiet) => alerts.onEvent(e, quiet),
   });
   w.retryMs = 1; w.resetMs = 1;
-  return { w, engine, events, chain, notified, open: (mnemonic = SEED) => w.openWallet({ config: { mnemonic, restoreHeight: START }, expectAddress: ADDR }) };
+  return { w, engine, events, chain, notified, open: (mnemonic = SEED, restoreHeight = START) => w.openWallet({ config: { mnemonic, restoreHeight }, expectAddress: ADDR }) };
 }
 
 function old() {
@@ -143,17 +144,6 @@ test('upgrade: with the node offline, or itself still syncing, no balance is sho
   assert.deepStrictEqual([r.unfinished, r.daemonSynced], [true, false]);
   assert.deepStrictEqual(await a.w.getBalances(), { scanning: true });
   chain.synced = true;
-  assert.strictEqual((await a.w.sync()).unfinished, false);
-  assert.deepStrictEqual(zph(a.events), ['2']);
-});
-
-test('upgrade: a node that has not even the first block to scan does not end the scan', async () => {
-  const chain = { up: true, synced: true, tip: 300 }, a = await unlocked(old(), chain);
-  await a.open();
-  const r = await a.w.sync();
-  assert.deepStrictEqual([r.unfinished, r.daemonSynced], [true, false]);
-  assert.deepStrictEqual(await a.w.getBalances(), { scanning: true });
-  chain.tip = TIP;
   assert.strictEqual((await a.w.sync()).unfinished, false);
   assert.deepStrictEqual(zph(a.events), ['2']);
 });
@@ -246,4 +236,86 @@ test('a connection left idle is replaced, and a slow node gets more time each tr
   a.w.nodeUsedAt -= 30_000; a.w.gateway.getTorMode = () => 'all';
   await a.w.sync();
   assert.deepStrictEqual(asked.slice(4), [180], 'Tor is slower');
+});
+
+const DAYS = 86400;
+const short = (tip) => ({ up: true, synced: true, tip, tipAge: 30 * DAYS });
+const healthy = (chain) => Object.assign(chain, { tip: TIP, tipAge: 60 });
+
+test('a node shorter than the start block never ends the scan, a healthy one does, also after a restart', async () => {
+  for (const tip of [START - 1, 200]) {
+    const dir = old(), chain = short(tip);
+    let a = await unlocked(dir, chain);
+    await a.open();
+    const r = await a.w.sync();
+    assert.deepStrictEqual([r.unfinished, r.daemonSynced], [true, false]);
+    a = await unlocked(dir, chain);
+    await a.open('');
+    assert.strictEqual((await a.w.sync()).unfinished, true);
+    assert.deepStrictEqual([await a.w.getBalances(), zph(a.events)], [{ scanning: true }, []]);
+    healthy(chain);
+    assert.strictEqual((await a.w.sync()).unfinished, false);
+    assert.strictEqual((await a.w.getBalances()).total.ZPH, '2');
+  }
+});
+
+test('a wallet made at the tip is ready at once, and one block behind it waits for that block only', async () => {
+  const chain = healthy({ up: true, synced: true }), a = await unlocked(old(), chain);
+  await a.open(SEED, TIP);
+  assert.strictEqual((await a.w.sync()).unfinished, false);
+  const b = await unlocked(old(), chain);
+  await b.open(SEED, TIP + 1);
+  assert.strictEqual((await b.w.sync()).unfinished, true);
+  chain.tip = TIP + 1;
+  assert.strictEqual((await b.w.sync()).unfinished, false);
+});
+
+test('a rescan is not finished by a node shorter than what was scanned before', async () => {
+  const chain = healthy({ up: true, synced: true }), a = await unlocked(old(), chain);
+  await a.open(); await a.w.sync();
+  for (const height of [500, 1200, 3000]) {
+    await a.w.rescanWallet({ height });
+    assert.deepStrictEqual(a.w.scan, { hold: true, from: TIP });
+    Object.assign(chain, short(4000));
+    assert.strictEqual((await a.w.sync()).unfinished, true, 'from ' + height);
+    assert.deepStrictEqual(await a.w.getBalances(), { scanning: true });
+    healthy(chain);
+    assert.strictEqual((await a.w.sync()).unfinished, false);
+    assert.strictEqual((await a.w.getBalances()).total.ZPH, '2');
+  }
+});
+
+test('a rescan on a short node keeps the start block as the least to reach', async () => {
+  const chain = short(800), a = await unlocked(old(), chain);
+  await a.open(); await a.w.sync();
+  await a.w.rescanWallet({ height: 300 });
+  assert.strictEqual(a.w.scan.from, START);
+  assert.strictEqual((await a.w.sync()).unfinished, true);
+  healthy(chain);
+  assert.strictEqual((await a.w.sync()).unfinished, false);
+  assert.strictEqual((await a.w.getBalances()).total.ZPH, '2');
+});
+
+test('a start block that does not exist is named by a healthy node, and a rescan repairs it', async () => {
+  const chain = healthy({ up: true, synced: true }), a = await unlocked(old(), chain);
+  await a.open(SEED, 99_999_999);
+  await assert.rejects(a.w.sync(), /start block of this wallet does not exist yet/);
+  assert.deepStrictEqual(await a.w.getBalances(), { scanning: true });
+  await a.w.rescanWallet({ height: START });
+  assert.strictEqual((await a.w.sync()).unfinished, false);
+  assert.strictEqual((await a.w.getBalances()).total.ZPH, '2');
+});
+
+test('a scan mark without a start block, from an earlier build, still ends', async () => {
+  for (const mark of ['{"hold":true}', '', 'null']) {
+    const dir = old();
+    let a = await unlocked(dir);
+    await a.open();
+    fs.writeFileSync(a.w.scanFile, mark);
+    a = await unlocked(dir);
+    await a.open('');
+    assert.deepStrictEqual(await a.w.getBalances(), { scanning: true });
+    assert.strictEqual((await a.w.sync()).unfinished, false);
+    assert.strictEqual((await a.w.getBalances()).total.ZPH, '2');
+  }
 });
