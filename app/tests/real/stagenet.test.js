@@ -257,6 +257,6 @@ test('the whole wallet on a private stagenet', { skip, timeout: 1_500_000 }, asy
   await t.test('deleting the wallet leaves no file', async () => {
     await a.w.wipe();
     assert.deepStrictEqual(fs.readdirSync(a.w.dir), []);
-    assert.ok(!path.relative(a.dir, a.w.dir).startsWith('..'));
+    assert.ok(!path.relative(fs.realpathSync(a.dir), a.w.dir).startsWith('..'));
   });
 });
