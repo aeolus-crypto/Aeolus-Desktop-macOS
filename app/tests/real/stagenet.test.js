@@ -147,6 +147,38 @@ test('the whole wallet on a private stagenet', { skip, timeout: 1_500_000 }, asy
     assert.strictEqual(sum(await b.w.getBalances(), 'ZPH'), before - BigInt(review.fee), 'it was out');
   });
 
+  await t.test('combine: 300 small coins in batches, with a lock and unlock while the first one is made, the three biggest stay', async () => {
+    const c = start(), C = await c.w.createKeys();
+    assert.ok(c.w.enrollSendPin({ pin: PIN }).ok);
+    for (let i = 0; i < 3; i++) await node.rpc('generateblocks', { amount_of_blocks: 100, wallet_address: C.address });
+    for (let i = 1; i <= 5; i++) await node.pay(C.address, 'ZPH', BigInt(90 + i) * COIN);
+    await node.mine(80);
+    await c.open(C.mnemonic, 0, C.address);
+    await sync(c);
+    const coins = async () => (await c.w._call('coins', { asset: 'ZPH' })).amounts.map(BigInt);
+    const had = await coins(), before = sum(await c.w.getBalances(), 'ZPH'), from = Date.now();
+    let ready;
+    const { review, end } = await c.combine('ZPH', async () => {
+      while (!c.w.combine.run) await h.sleep(1);
+      await c.w.lock();
+      assert.strictEqual(c.w.combine.run.current, null, 'locked while the first batch was being made');
+      assert.ok((await c.w.unlock({ pin: PIN })).ok);
+      assert.strictEqual((await c.open('', 0, C.address)).address, C.address);
+      ready = Date.now() - from;
+    });
+    const steps = c.events.filter((e) => e.type === 'combine' && e.at).map((e) => e.at);
+    t.diagnostic('combine: ready after ' + ready + ' ms, batches took ' + steps.slice(1, -1).map((x, i) => x - steps[i]).join(', ') + ' ms, fees ' + end.fees);
+    assert.deepStrictEqual([had.length, review.inputs, review.coins, review.batches], [305, 20, 302, 4]);
+    assert.deepStrictEqual([end.state, end.sent, end.joined, end.unsure, end.refusals], ['done', 4, 302, 0, 0], JSON.stringify(end) + c.logs.slice(-9).join('\n'));
+    assert.deepStrictEqual(Object.values(end.parts), [20, 120, 120, 42]);
+    assert.deepStrictEqual(await coins(), had.slice(0, 3), 'only the three biggest are left as they were');
+    await settle(c);
+    const bal = await c.w.getBalances();
+    assert.deepStrictEqual([sum(bal, 'ZPH'), free(bal, 'ZPH')], [before - BigInt(end.fees), before - BigInt(end.fees)]);
+    assert.strictEqual((await coins()).length, 3 + 3 * 2 + 1, 'each batch gives one coin and its change, the last one a single coin');
+    await c.quit();
+  });
+
   await t.test('a send with a lost answer is uncertain, and settles by itself', async () => {
     front.hook = async (p, _b, forward) => { if (!/send_?raw_?transaction/.test(p)) return null; await forward(); return 'drop'; };
     await assert.rejects(a.send('ZPH', B.address, COIN), (e) => /^Broadcast status uncertain: .*[0-9a-f]{64}/.test(e.message) && e.code === 16);

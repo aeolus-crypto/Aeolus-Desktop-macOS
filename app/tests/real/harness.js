@@ -113,7 +113,7 @@ function startApp(front, { dir = tmp(), engine = ENGINE, network = 'stagenet', t
   let combined;
   const w = new WalletPlugin({ engine: eng, gateway, tor, auth, vault: store('vault'), sealer, page: web, dataDir: dir, log,
     emit: (e) => events.push(e), onEvent: (e, quiet) => news.push(Object.assign({ quiet }, e)) });
-  w.combine = new Combine(w, { retryMs: 200, waitMs: 20, onEvent: (e) => { if (!['start', 'batch'].includes(e.state) && combined) combined(e); } });
+  w.combine = new Combine(w, { retryMs: 200, waitMs: 20, onEvent: (e) => { e.at = Date.now(); if (!['start', 'batch'].includes(e.state) && combined) combined(e); } });
   const app = { dir, w, engine: eng, gateway, logs, events, news, mode, web,
     open: (seed, height, address, extra) => w.openWallet({ config: Object.assign({ mnemonic: seed, restoreHeight: height, server: { uri: NODE_URL } }, extra), expectAddress: address || '' }),
     async send(asset, to, amount, { sweep = false, dst = asset } = {}) {
@@ -121,9 +121,11 @@ function startApp(front, { dir = tmp(), engine = ENGINE, network = 'stagenet', t
       if (!w.authorizeSend({ pin: PIN }).ok) throw new Error('not authorized');
       return Object.assign(p, await w.relayPrepared({ token: p.token, nodeUrl: NODE_URL }));
     },
-    async combine(asset) {
+    async combine(asset, during = async () => {}) {
       const done = new Promise((r) => { combined = r; });
-      const review = await w.prepareCombine({ asset, nodeUrl: NODE_URL });
+      const pending = w.prepareCombine({ asset, nodeUrl: NODE_URL });
+      await during();
+      const review = await pending;
       if (review.token === 'none') return { review };
       if (!w.authorizeSend({ pin: PIN }).ok) throw new Error('not authorized');
       await w.startCombine({ token: review.token });
