@@ -366,6 +366,17 @@ test('combine: Home offers it from 100 small coins, says when a run stopped earl
   assert.match(p.els['cmb-offer-text'].textContent, /^Combining stopped early/); assert.equal(p.els['cmb-offer-go'].textContent, 'Continue');
 });
 
+test('combine: quitting during a run keeps the offer to continue, the Stop button does not', async () => {
+  for (const [stop, kept] of [[false, '1'], [true, undefined]]) {
+    const p = combinePage();
+    await p.event({ state: 'start', batches: 5, coins: 600 });
+    p.ctx.store.zw_combine_open = '1';
+    if (stop) p.ctx._combineStop();
+    await p.event({ state: 'stopped', batches: 5, coins: 600 });
+    assert.equal(p.ctx.store.zw_combine_open, kept);
+  }
+});
+
 test('one version everywhere, and deleting the wallet also forgets its combines', () => {
   const root = path.join(__dirname, '..');
   const v = 'v' + require('../package.json').version, read = (f) => fs.readFileSync(path.join(root, f), 'utf8');

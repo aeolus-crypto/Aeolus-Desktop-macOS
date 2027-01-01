@@ -274,6 +274,7 @@ class Combine {
     if (c.current) { try { await this.w.engine.call('discard_prepared'); } catch (_) {} }
     c.current = null;
     c.failures = 1;
+    c.failingSince = 0;
     this._next(c, this.waitMs);
   }
 

@@ -5616,7 +5616,7 @@ function _onCombine(d){
   if(d.state === 'start' || d.state === 'batch') _combineShow();
   else {
     _cmbRun = null; _combineShow();
-    if(d.state === 'done' || d.state === 'stopped') localStorage.removeItem('zw_combine_open');
+    if(d.state === 'done' || c.stopping) localStorage.removeItem('zw_combine_open');
     var some = d.sent > 0 ? d.joined.toLocaleString() + ' ' + tk + ' coins combined. ' : '';
     if(d.state === 'done'){ _swStatus('✅ ' + some + 'They unlock in about 20 minutes, then you can swap.' + (d.unsure ? ' ' + (d.unsure > 1 ? d.unsure + ' batches' : 'One batch') + ' got no clear answer. If it didn\'t go through, those coins come back in about 20 minutes.' : ''), 'var(--green)'); toast('✅ ' + tk + ' coins combined', 4000); }
     else if(d.state === 'stopped') _swStatus((some || 'Stopped. ') + 'Press Combine Coins to do the rest.', 'var(--muted)');

@@ -290,6 +290,22 @@ test('combine: a lost connection is waited out, and Stop works at once meanwhile
   assert.deepStrictEqual([(await u.finished).state, u.engine.relayed.length], ['stopped', 1]);
 });
 
+test('combine: a connection that was already gone before a long sleep still gets its full waiting time after waking up', async () => {
+  const t = make(Array(600).fill(1000), { offlineMs: 40 });
+  let down = 2;
+  t.engine.hook = (m) => {
+    if (m !== 'prepare_combine' || t.engine.relayed.length !== 1 || down === 0) return;
+    if (down-- === 2) t.w.combine.sleep(true);
+    throw engineError('daemon: no connection', 11);
+  };
+  await run(t);
+  await until('a build that failed', () => down === 1 && t.w.combine.run && t.w.combine.run.failingSince);
+  await new Promise((r) => setTimeout(r, 80));
+  t.w.combine.sleep(false);
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.joined], ['done', 600]);
+});
+
 test('combine: the first batch is tried again when the connection drops, other errors are shown at once', async () => {
   const t = make(Array(10).fill(1000));
   let fail = 2;
