@@ -247,7 +247,7 @@ function combinePage() {
     _authNoun: () => 'PIN', _pinLen: () => 6, _showDots() {}, updDots() {}, _scTexts() {}, _scAuthShow() {}, _scFeeRows: (...a) => { ctx.fee = a; }, _scSetStatus: (t) => { ctx.scStatus = t; },
     _discardPrep: () => calls.push('discard'), _formatWalletError: (m) => m, _spendFailMsg: (m) => m, _swStatus: (t) => { ctx.status = t; }, _withTimeout: (p) => p, _histFromWallet: () => true, normTxList: (l) => l, _truncTxid: (x) => x,
     safeTxRow: (t) => '[row ' + t.type + ' ' + t.asset + ']', swapRow: () => '[swap]', _histRenderFilters() {}, renderPagination: () => '',
-    _scPrepGen: 0, _sendPending: null, _swPending: null, _scAction: null, _syncAbort: false, _nextSyncTimer: 0, pauseSync: async () => {}, resumeBackgroundSync() {}, fixNodeUrl: (u) => u, navTo: (t) => calls.push('nav ' + t), swPick: (s, a) => { ctx.swFrom = a; }, _sendBioCb: null, _scBioAsked: 0, _scBioSession: 0,
+    _fitHome() {}, _scPrepGen: 0, _sendPending: null, _swPending: null, _scAction: null, _syncAbort: false, _nextSyncTimer: 0, pauseSync: async () => {}, resumeBackgroundSync() {}, fixNodeUrl: (u) => u, navTo: (t) => calls.push('nav ' + t), swPick: (s, a) => { ctx.swFrom = a; }, _sendBioCb: null, _scBioAsked: 0, _scBioSession: 0,
     _wCmd: async (c, p) => { calls.push(c); return c === 'prepareCombine' ? ctx.prep : c === 'countSmallCoins' ? ctx.small : c === 'getBalances' ? ctx.bal : c === 'getTxHistory' ? { txs: ctx.hist } : c === 'startCombine' ? { id: 'r1', token: p.token } : {}; },
   });
   const from = html.indexOf('var _cmbPending = null'), to = html.indexOf('async function _executeSwap(){');
@@ -356,9 +356,9 @@ test('combine: a review closed or locked starts nothing, keeps the work, and nev
 test('combine: Home offers it from 100 small coins, says when a run stopped early, and Not now hides it', async () => {
   const p = combinePage(), box = () => p.els['cmb-offer'] && p.els['cmb-offer'].style.display;
   p.ctx.small = { asset: 'ZRS', count: 99 };
-  await p.ctx._combineOffer(); assert.notEqual(box(), 'block');
+  await p.ctx._combineOffer(); assert.notEqual(box(), 'flex');
   p.ctx._offerAt = 0; p.ctx.small.count = 3900;
-  await p.ctx._combineOffer(); assert.equal(box(), 'block');
+  await p.ctx._combineOffer(); assert.equal(box(), 'flex');
   assert.match(p.els['cmb-offer-text'].textContent, /^You have 3,900 small ZRS coins/);
   p.ctx.combineOfferLater(); assert.equal(box(), 'none');
   p.ctx._offerAt = 0; await p.ctx._combineOffer(); assert.equal(box(), 'none');

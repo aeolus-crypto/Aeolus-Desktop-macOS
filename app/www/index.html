@@ -71,7 +71,10 @@ input[type=number]{-moz-appearance:textfield}
 .sw-foot{display:flex;align-items:center;gap:12px;flex-shrink:0;margin-top:auto}
 #cmb-bar{height:6px;border-radius:3px;background:var(--dim);overflow:hidden;margin:6px 0 4px}
 #cmb-bar div{height:100%;background:var(--accent);border-radius:3px;transition:width .4s}
-#cmb-offer{display:none;position:fixed;right:24px;bottom:24px;z-index:20;width:340px;max-width:calc(100vw - 48px);box-sizing:border-box;background:var(--bg2);border:1.5px solid var(--accent);border-radius:16px;padding:14px 16px}
+#cmb-offer{display:none;align-items:center;gap:8px;flex-shrink:0;margin:0 0 24px;background:var(--bg2);border:1.5px solid var(--accent);border-radius:14px;padding:10px 12px 10px 18px}
+#cmb-offer-text{flex:1;font-size:13px;line-height:1.45}
+#cmb-offer button{flex-shrink:0;background:none;border:none;border-radius:10px;color:var(--muted);font-family:var(--font);font-size:13px;font-weight:700;padding:9px 16px;cursor:pointer}
+#cmb-offer #cmb-offer-go{background:var(--accent);color:#fff}
 #sw-status{flex:1;min-width:0;font-size:11.5px;line-height:1.35;color:var(--muted)}
 .sw-prev{flex-shrink:0;height:var(--swh);padding:0 30px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-family:var(--font);font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 20px var(--accent-glow)}
 .sw-combine{flex-shrink:0;display:flex;align-items:center;gap:6px;height:38px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;background:rgba(124,92,252,0.16);color:var(--light);font-family:var(--font);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -393,13 +396,6 @@ textarea{resize:none;line-height:1.65}
 </div>
 
 <div class="page hidden" id="page-home">
-  <div id="cmb-offer">
-    <div id="cmb-offer-text" style="font-size:13px;line-height:1.45"></div>
-    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px">
-      <button onclick="combineOfferLater()" style="background:none;border:none;color:var(--muted);font-family:var(--font);font-size:13px;font-weight:700;padding:9px 12px;cursor:pointer">Not now</button>
-      <button id="cmb-offer-go" onclick="combineOfferGo()" style="background:var(--accent);border:none;border-radius:10px;color:#fff;font-family:var(--font);font-size:13px;font-weight:700;padding:9px 18px;cursor:pointer"></button>
-    </div>
-  </div>
   <div id="skeleton-home" style="display:none">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
       <div class="skel skel-line" style="width:120px"></div>
@@ -425,6 +421,11 @@ textarea{resize:none;line-height:1.65}
       <span style="font-size:12px;font-family:var(--mono)" id="net-status-text">—</span>
       <button id="sync-btn" onclick="event.stopPropagation();refreshSync('button')" title="Refresh: reconnect and resume (no rescan)" style="display:none;align-items:center;gap:5px;margin-left:10px;padding:3px 10px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--light);font-size:11px;font-weight:700;cursor:pointer"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh</button>
     </div>
+    </div>
+    <div id="cmb-offer">
+      <div id="cmb-offer-text"></div>
+      <button onclick="combineOfferLater()">Not now</button>
+      <button id="cmb-offer-go" onclick="combineOfferGo()"></button>
     </div>
     <div style="margin:20px 24px 0" class="ca" id="tot-card">
       <div class="label" style="color:rgba(255,255,255,0.65);margin-bottom:8px;font-size:12px;text-align:center" id="tot-label">Total Balance</div>
@@ -5555,13 +5556,15 @@ async function _combineOffer(){
   _offerAsset = r.asset;
   setText('cmb-offer-text', (open ? 'Combining stopped early. ' : '') + 'You have ' + r.count.toLocaleString() + ' small ' + SW_ASSETS[r.asset].tk + ' coins. Combining them makes sends and swaps faster.');
   setText('cmb-offer-go', open ? 'Continue' : 'Combine');
-  document.getElementById('cmb-offer').style.display = 'block';
+  document.getElementById('cmb-offer').style.display = 'flex';
+  _fitHome();
 }
 function _combineOfferHide(){ document.getElementById('cmb-offer').style.display = 'none'; }
 function combineOfferLater(){
   localStorage.setItem('zw_combine_later', String(Date.now()));
   localStorage.removeItem('zw_combine_open');
   _combineOfferHide();
+  _fitHome();
 }
 function combineOfferGo(){
   _combineOfferHide();
