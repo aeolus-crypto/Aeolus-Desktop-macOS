@@ -1,21 +1,15 @@
 Aeolus Wallet is a non-custodial desktop wallet for Zephyr. Your keys and seed phrase stay on your own computer, so only you control your funds. Create or import a wallet, then send, receive and swap from your desktop.
 
-This is v1.4.1 beta, and it's still being tested. Start with a small amount, write your seed phrase on paper, and never share it with anyone. If you lose your seed phrase, nobody can recover it for you.
+This is v1.4.2 beta, and it's still being tested. Start with a small amount, write your seed phrase on paper, and never share it with anyone. If you lose your seed phrase, nobody can recover it for you.
 
-## What's new in v1.4.1
+## What's new in v1.4.2
+**Six new display currencies:** Colombian peso (COP), Chilean peso (CLP), Uruguayan peso (UYU), Venezuelan bolívar (VES), Bolivian boliviano (BOB) and Peruvian sol (PEN).
 
-Combine Coins is now much faster. It joins many small coins, for example from mining, into fewer, bigger ones, so sends and swaps work better.
+- Pick yours in Settings > Display Currency.
+- Rates update once a day from exchangerate-api.com. For the bolívar that is the official rate, so street prices can differ.
+- This only changes how amounts are shown. Your coins stay the same.
 
-- The first batch is small, so the confirm step comes up much sooner.
-- A progress bar shows how far it is and about how much time is left.
-- You confirm once. It keeps going while the app is locked or hidden. Your Mac has to stay awake, and if it sleeps, combining goes on after it wakes up.
-- If the wallet locks while the first batch is being made, that work is kept. Enter your PIN and go on.
-- If the connection is lost, it waits up to an hour and then goes on by itself.
-- If a node gives no clear answer for a batch, that batch is left alone and the next one is made. Its coins are never sent twice.
-- When you have many coins, a few big ones stay free, so you can still send while it runs.
-- If you have 100 or more small coins, Home offers to combine them.
-
-Combined coins are locked for about 20 minutes, as before. On the blockchain, combining links these coins to one owner.
+All Aeolus apps now have the same version number.
 
 Coming from 1.3.2 or older? Enter your PIN or passphrase, and your wallet is scanned once, which can take a while.
 
@@ -26,13 +20,13 @@ Updating from an earlier version: have your seed phrase on paper, quit the app, 
 To check your Mac, click the Apple menu, then About This Mac.
 
 - Apple chip (M1, M2, M3 or newer), macOS 13 or newer:
-  Aeolus-Wallet-v1.4.1-apple-silicon.dmg
+  Aeolus-Wallet-v1.4.2-apple-silicon.dmg
 
 - Intel Mac, macOS 13 or newer:
-  Aeolus-Wallet-v1.4.1-intel.dmg
+  Aeolus-Wallet-v1.4.2-intel.dmg
 
 - Intel Mac, macOS 12 (Monterey) ONLY:
-  Aeolus-Wallet-v1.4.1-intel-macos12.dmg
+  Aeolus-Wallet-v1.4.2-intel-macos12.dmg
 
 macOS 11 or older is not supported. Apple chip Macs on macOS 12 need to update to macOS 13 or newer first.
 

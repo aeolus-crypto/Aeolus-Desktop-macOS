@@ -493,3 +493,41 @@ test('a settings file that can not be read never resets the Tor choice', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'main.js'), 'utf8');
   assert.match(main, /try \{ if \(settings\.get\('tor_default_v2'\) !== true\) settings\.update/);
 });
+
+test('currencies: the Latin American ones use the second source, and a rate older than a week is never shown', async () => {
+  const RATES = { ARS: 1450, COP: 3741.05, CLP: 890.18, UYU: 39.1, VES: 949.46, BOB: 11.9, PEN: 3.43 };
+  const store = {}, urls = [];
+  let now = Date.now(), down = false;
+  class Clock extends Date { static now() { return now; } }
+  const ctx = vm.createContext({
+    setTimeout, clearTimeout, AbortController, Date: Clock, console: { log() {}, warn() {} },
+    Intl: { NumberFormat: function (_, o) { return new Intl.NumberFormat('en-US', o); } },
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } },
+    updBals() {}, renderRecentTxs() {}, renderAllTxs() {}, setText() {}, closeSheet() {}, toast() {},
+    fetch: async (u) => {
+      urls.push(u);
+      if (/frankfurter/.test(u)) return { ok: true, json: async () => ({ date: '2026-12-31', rates: { EUR: 0.85 } }) };
+      if (down) throw new Error('down');
+      return { ok: true, json: async () => ({ result: 'success', rates: { ...RATES, EUR: 9 } }) };
+    },
+  });
+  const page = html.replace(/\r/g, '');
+  vm.runInContext(page.slice(page.indexOf('var FIAT_LIST'), page.indexOf('function openFiatPicker')) + fnSrc('selectFiat'), ctx);
+  const wait = () => new Promise((r) => setTimeout(r, 10));
+  for (const [code, rate] of Object.entries(RATES)) {
+    ctx.selectFiat(code); await wait();
+    const shown = ctx.fmtFiat(100);
+    assert.ok(shown.startsWith(code) && Math.abs(Number(shown.replace(/[^0-9.]/g, '')) - rate * 100) < 1, shown);
+    assert.equal(/\.\d\d$/.test(shown), !['COP', 'CLP'].includes(code));
+  }
+  assert.ok(urls.filter((u) => /frankfurter/.test(u)).every((u) => !/COP|CLP|UYU|VES|BOB|PEN|ARS/.test(u)));
+  ctx.selectFiat('VES'); await wait();
+  down = true;
+  for (let day = 1; day <= 8; day++) {
+    now += 86400000;
+    await ctx.refreshFx(true);
+    assert.equal(ctx.fmtFiat(1).startsWith('VES'), day < 7, 'day ' + day);
+  }
+  ctx.selectFiat('EUR'); await wait();
+  assert.equal(ctx.fmtFiat(1), '€0.85');
+});
