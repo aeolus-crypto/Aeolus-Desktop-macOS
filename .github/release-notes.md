@@ -12,6 +12,7 @@ Combine Coins is now much faster. It joins many small coins, for example from mi
 - If the wallet locks while the first batch is being made, that work is kept. Enter your PIN and go on.
 - If the connection is lost, it waits up to an hour and then goes on by itself.
 - If a node gives no clear answer for a batch, that batch is left alone and the next one is made. Its coins are never sent twice.
+- A few big coins always stay free, so you can still send while it runs.
 - If you have 100 or more small coins, Home offers to combine them.
 
 Combined coins are locked for about 20 minutes, as before. On the blockchain, combining links these coins to one owner.
