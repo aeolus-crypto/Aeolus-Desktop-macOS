@@ -39,7 +39,7 @@ class Combiner {
     this.coins = this.batches = 0;
     this.sent = this.joined = this.failures = this.refusals = 0;
     this.unsure = this.unsureInARow = this.lost = 0;
-    this.failingSince = this.firstAt = this.firstHandled = 0;
+    this.errors = this.failingSince = this.firstAt = this.firstHandled = 0;
     this.fees = this.amount = 0n;
     this.hashes = [];
     this.parts = {};
@@ -98,7 +98,7 @@ class Combiner {
     this.fees += c.fee;
     this.amount += c.amount;
     this.sent++;
-    this.failures = this.failingSince = this.unsureInARow = 0;
+    this.failures = this.errors = this.failingSince = this.unsureInARow = 0;
   }
 
   unanswered() {
@@ -154,6 +154,7 @@ class Combine {
     this.run = null;
     this.waiting = null;
     this.asleep = false;
+    this.sleptAt = 0;
   }
 
   get running() { return !!(this.run && this.run.running); }
@@ -247,7 +248,15 @@ class Combine {
 
   quit() { if (this.run && this.run.sending) this.stop(); else this.close(); }
 
-  sleep(on) { this.asleep = on; }
+  sleep(on) {
+    const c = this.run, now = Date.now();
+    if (c) {
+      c.failingSince = 0;
+      if (!on && this.asleep && c.firstAt) c.firstAt += now - Math.max(this.sleptAt, c.firstAt);
+    }
+    if (on && !this.asleep) this.sleptAt = now;
+    this.asleep = on;
+  }
 
   dropReview() {
     if (!this.run || this.run.running) return false;
@@ -274,7 +283,6 @@ class Combine {
     if (c.current) { try { await this.w.engine.call('discard_prepared'); } catch (_) {} }
     c.current = null;
     c.failures = 1;
-    c.failingSince = 0;
     this._next(c, this.waitMs);
   }
 
@@ -290,7 +298,7 @@ class Combine {
       await w._connect(w.nodeUrl, { fresh: c.failures > 0, timeout: c.failures > 1 ? 180 : 0 });
       const ready = c.current || await w._busy(() => c.build());
       if (this.run !== c) return;
-      if (!ready) return this._end(c, 'done');
+      if (!ready) return this._end(c, c.unsure && !c.sent ? 'unsure' : 'done');
       if (this.asleep) return this._rest(c);
       c.sending = true;
       txs = (await this._call('relay_prepared')).txs;
@@ -327,8 +335,9 @@ class Combine {
       if (e instanceof Final) return this._end(c, 'error', why);
       if (c.stopping) return this._end(c, 'stopped');
       c.failures++;
+      if (!isOffline(e)) c.errors++;
       c.failingSince = c.failingSince || Date.now();
-      const giveUp = isOffline(e) ? Date.now() - c.failingSince > this.offlineMs : c.failures > MAX_FAILURES;
+      const giveUp = isOffline(e) ? Date.now() - c.failingSince > this.offlineMs : c.errors > MAX_FAILURES;
       if (giveUp && !this.asleep) return this._end(c, 'error', why);
       w.log('combine problem, trying again: ' + why);
       if (c.failures >= MAX_FAILURES) this._event(c, 'waiting', why);

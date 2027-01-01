@@ -299,7 +299,7 @@ test('combine: a connection that was already gone before a long sleep still gets
     throw engineError('daemon: no connection', 11);
   };
   await run(t);
-  await until('a build that failed', () => down === 1 && t.w.combine.run && t.w.combine.run.failingSince);
+  await until('a build that failed', () => down === 1 && t.w.combine.run && t.w.combine.run.failures === 1);
   await new Promise((r) => setTimeout(r, 80));
   t.w.combine.sleep(false);
   const e = await t.finished;
@@ -484,4 +484,43 @@ test('combine: locking with an expired send review open does not discard the bat
   t.w.prepared = { token: 'x', at: Date.now() - 200_000 };
   await started;
   assert.strictEqual((await t.finished).state, 'done');
+});
+
+test('combine: a run whose only batch got no clear answer ends as unsure, not as done', async () => {
+  const t = make(Array(10).fill(1000));
+  t.engine.hook = (m) => {
+    if (m !== 'relay_prepared') return;
+    t.engine.held[t.engine.prepared.hash] = t.engine.prepared.picked;
+    throw engineError('Broadcast status uncertain: timeout', 16);
+  };
+  await run(t);
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.sent, e.unsure, e.hashes.length], ['unsure', 0, 1, 1]);
+});
+
+test('combine: one other error after a long outage does not end the run', async () => {
+  const t = make(Array(600).fill(1000));
+  let n = 0;
+  t.engine.hook = (m) => { if (m === 'prepare_combine' && t.engine.relayed.length === 2 && n++ < 7) throw engineError('problem', n < 7 ? 11 : 10); };
+  await run(t);
+  assert.strictEqual((await t.finished).state, 'done');
+});
+
+test('combine: a sleep between two tries counts neither as waiting time nor for the time left', async () => {
+  const t = make(Array(600).fill(1000), { offlineMs: 200 });
+  let down = 2;
+  t.engine.hook = (m) => {
+    if (m !== 'prepare_combine' || t.engine.relayed.length !== 2 || down === 0) return;
+    if (down-- === 2) t.w.combine.retryMs = 300; else t.w.combine.retryMs = 1;
+    throw engineError('daemon: no connection', 11);
+  };
+  await run(t);
+  await until('the wait', () => t.w.combine.run && t.w.combine.run.failingSince && t.w.combine.waiting);
+  const c = t.w.combine.run, first = c.firstAt;
+  t.w.combine.sleep(true);
+  await new Promise((r) => setTimeout(r, 100));
+  t.w.combine.sleep(false);
+  assert.ok(c.firstAt - first >= 95, 'the sleep is not counted as work');
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.joined], ['done', 600]);
 });
