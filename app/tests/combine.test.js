@@ -28,7 +28,9 @@ class FakeEngine extends EventEmitter {
     if (m === 'prepare_combine') {
       this.prepared = null;
       const below = p.below ? BigInt(p.below) : null;
-      const picked = this.free().filter((a) => below === null || a < below).sort((a, b) => (a < b ? 1 : -1)).slice(0, p.max);
+      const free = this.free().sort((a, b) => (a < b ? 1 : -1)), big = below === null ? 0 : free.filter((a) => a >= below).length;
+      assert.ok(BigInt(p.spare) > 0n);
+      const picked = free.slice(Math.min(big, 3)).slice(0, p.max);
       if (picked.length < 2) throw engineError('Nothing to combine', 0);
       this.built.push(picked.length);
       if (picked.length > this.walletTakes) throw engineError('transaction: transaction would be too big', 14);
@@ -60,23 +62,23 @@ async function until(what, ok) {
   }
 }
 
-function make(coins, o) {
-  const engine = new FakeEngine(coins, o), events = [], all = [];
+function make(coins, o = {}) {
+  const engine = new FakeEngine(coins, o), events = [], all = [], awake = [];
   let armed = 0, done;
   const finished = new Promise((r) => { done = r; });
   const auth = { s: { get: () => null, set() {} }, disarm() { armed = 0; }, consume() { const a = armed; armed = 0; return a > 0; }, clear() {} };
   const vault = { get: () => null, set() {}, update() {}, clear() {}, remove() {} };
-  const isEnd = (e) => !['start', 'batch'].includes(e.state);
+  const isEnd = (e) => !['start', 'batch', 'waiting'].includes(e.state);
   const w = new WalletPlugin({
     engine, gateway: { localBase: async (u) => u }, tor: null, auth, vault, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'cmb-')),
     emit: (e) => events.push(e), log() {},
   });
-  w.combine = new Combine(w, { onEvent: (e) => { all.push(e); if (isEnd(e)) done(e); }, retryMs: 1, waitMs: 1 });
+  w.combine = new Combine(w, { onEvent: (e) => { all.push(e); if (isEnd(e)) done(e); }, onAwake: (on) => awake.push(on), retryMs: 1, waitMs: 1, offlineMs: o.offlineMs || 1e9 });
   w._unlocked = true;
   w.open = true;
   w.nodeUrl = 'https://node';
   made.push(w);
-  return { w, engine, events, all, finished, arm: () => { armed++; } };
+  return { w, engine, events, all, awake, finished, arm: () => { armed++; } };
 }
 async function run(t, asset = 'ZRS') {
   const r = await t.w.prepareCombine({ asset });
@@ -150,11 +152,11 @@ test('combine: 5,000 small coins go 120 at a time and the big ones stay as they 
   const big = [900000, 5000000, 70000000];
   const t = make([...Array(5000).fill(0).map((_, i) => 1000 + (i % 500)), ...big]);
   const r = await run(t, 'ZPH');
-  assert.deepStrictEqual([r.inputs, r.coins, r.batches], [120, 5000, 42]);
+  assert.deepStrictEqual([r.inputs, r.coins, r.batches], [20, 5000, 43]);
   const e = await t.finished;
   assert.strictEqual(e.state, 'done');
   assert.ok(t.engine.relayed.every((b) => b.length <= 144));
-  assert.ok(e.sent <= 42);
+  assert.ok(e.sent <= 43);
   assert.deepStrictEqual(t.engine.coins.filter((a) => a > 2000n).map(Number), big);
   assert.ok(5000 - e.joined < 10);
 });
@@ -203,19 +205,111 @@ test('combine: closing the wallet ends the run', async () => {
   assert.strictEqual(t.engine.relayed.length, n);
 });
 
-test('combine: an uncertain relay is never tried again', async () => {
-  for (const err of [new Error('Wallet engine stopped'), engineError('Broadcast status uncertain: the relay of x is uncertain (timeout)', 16),
-    engineError('Broadcast status uncertain: the relay of x is uncertain (the daemon received it and answered Failed double spend)', 16)]) {
-    const why = err.message;
+test('combine: a batch without a clear answer is left alone and the run goes on, its coins are never sent again', async () => {
+  for (const answer of ['the relay of x is uncertain (timeout)', 'the relay of x is uncertain (the daemon received it and answered Failed double spend)']) {
     const t = make(Array(600).fill(1000));
-    t.engine.hook = (m) => { if (m === 'relay_prepared' && t.engine.relayed.length === 1) throw err; };
+    let once = true;
+    t.engine.hook = (m) => {
+      if (m !== 'relay_prepared' || t.engine.relayed.length !== 1 || !once) return;
+      once = false;
+      t.engine.held[t.engine.prepared.hash] = t.engine.prepared.picked;
+      throw engineError('Broadcast status uncertain: ' + answer, 16);
+    };
     await run(t);
     const e = await t.finished;
-    assert.deepStrictEqual([e.state, e.sent, e.message], ['unsure', 1, why]);
-    assert.match(e.unsure, /^0{63}2$/);
-    await new Promise((r) => setTimeout(r, 20));
-    assert.strictEqual(t.engine.calls.filter((m) => m === 'relay_prepared').length, 2);
+    assert.deepStrictEqual([e.state, e.joined, e.unsure, e.handled, e.hashes.length], ['done', 480, 1, 600, e.sent + 1]);
+    assert.strictEqual(Object.values(e.parts).reduce((x, y) => x + y), 600);
+    assert.strictEqual(t.engine.coins.length, 120);
   }
+});
+
+test('combine: three unclear answers in a row, or an engine that stopped, end the run as unsure', async () => {
+  for (const [err, tries] of [[() => engineError('Broadcast status uncertain: timeout', 16), 4], [() => new Error('Wallet engine stopped'), 2]]) {
+    const t = make(Array(1200).fill(1000));
+    t.engine.hook = (m) => {
+      if (m !== 'relay_prepared' || t.engine.relayed.length !== 1) return;
+      t.engine.held[t.engine.prepared.hash] = t.engine.prepared.picked;
+      throw err();
+    };
+    await run(t);
+    const e = await t.finished;
+    assert.deepStrictEqual([e.state, e.sent, e.unsure], ['unsure', 1, tries - 1]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(t.engine.calls.filter((m) => m === 'relay_prepared').length, tries);
+  }
+});
+
+test('combine: a quick first batch, then full ones, and only the three biggest coins stay apart', async () => {
+  const big = [14, 15, 16, 17, 18, 500].map((x) => x * 1e6);
+  const t = make([...Array(1000).fill(1000), ...big]);
+  const r = await run(t, 'ZPH');
+  assert.deepStrictEqual([r.inputs, r.coins, r.batches], [20, 1003, 10]);
+  const e = await t.finished;
+  assert.strictEqual(e.state, 'done');
+  assert.deepStrictEqual(t.engine.relayed.slice(0, 2).map((x) => x.length), [20, 120]);
+  assert.deepStrictEqual(t.engine.coins.filter((a) => a > 2000n).map(Number), big.slice(3));
+  assert.strictEqual(e.handled, e.joined);
+});
+
+test('combine: a lock while the first batch is being built or under review keeps it, and it still needs the PIN', async () => {
+  const t = make(Array(600).fill(1000));
+  t.w.selfTestPassed = true;
+  const call = t.engine.call.bind(t.engine);
+  t.engine.call = (m, p) => (m === 'info' ? Promise.resolve({ address: 'ZEPHYRme', viewKey: 'v', viewOnly: false }) : call(m, p));
+  let locked = false;
+  t.engine.hook = async (m) => { if (m === 'prepare_combine' && !locked) { locked = true; await t.w.lock(); } };
+  const pending = t.w.prepareCombine({ asset: 'ZPH' });
+  const open = t.w.openWallet({ config: { mnemonic: 'x' }, expectAddress: 'ZEPHYRme' });
+  const r = await pending;
+  await open;
+  assert.strictEqual(r.inputs, 20);
+  assert.deepStrictEqual(t.awake, [true, false]);
+  await t.w.lock();
+  t.arm(); await assert.rejects(t.w.startCombine({ token: r.token }), /locked/);
+  t.w._unlocked = true;
+  await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);
+  t.arm(); await t.w.startCombine({ token: r.token });
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.joined, t.engine.built.length], ['done', 600, e.sent]);
+  assert.deepStrictEqual(t.awake, [true, false, true, false]);
+});
+
+test('combine: a lost connection is waited out, and Stop works at once meanwhile', async () => {
+  const t = make(Array(600).fill(1000));
+  let down = 12;
+  t.engine.hook = (m) => { if (m === 'prepare_combine' && t.engine.relayed.length === 2 && down-- > 0) throw engineError('daemon: no connection', 11); };
+  await run(t);
+  const e = await t.finished;
+  assert.deepStrictEqual([e.state, e.joined], ['done', 600]);
+  assert.ok(t.events.some((x) => x.state === 'waiting'));
+  const u = make(Array(600).fill(1000));
+  u.engine.hook = (m) => { if (m === 'prepare_combine' && u.engine.relayed.length === 1) { u.w.combine.retryMs = 60_000; throw engineError('daemon: no connection', 11); } };
+  await run(u);
+  await until('the wait', () => u.w.combine.run && u.w.combine.run.failures === 1 && u.w.combine.waiting);
+  u.w.stopCombine();
+  assert.deepStrictEqual([(await u.finished).state, u.engine.relayed.length], ['stopped', 1]);
+});
+
+test('combine: the first batch is tried again when the connection drops, other errors are shown at once', async () => {
+  const t = make(Array(10).fill(1000));
+  let fail = 2;
+  t.engine.hook = (m) => { if (m === 'prepare_combine' && fail-- > 0) throw engineError('daemon: no connection', 11); };
+  assert.strictEqual((await t.w.prepareCombine({ asset: 'ZRS' })).inputs, 10);
+  const u = make(Array(10).fill(1000));
+  u.engine.hook = (m) => { if (m === 'prepare_combine') throw engineError('wallet file: No space left on device', 10); };
+  await assert.rejects(u.w.prepareCombine({ asset: 'ZRS' }), /No space left/);
+  assert.deepStrictEqual([u.engine.calls.filter((m) => m === 'prepare_combine').length, u.w.combine.run], [1, null]);
+});
+
+test('combine: small coins are counted for the offer on Home, never during a run or a scan', async () => {
+  const t = make([...Array(300).fill(1000), 9e9]);
+  assert.deepStrictEqual(await t.w.countSmallCoins(), { asset: 'ZPH', count: 300 });
+  t.w._scan = { hold: true };
+  assert.strictEqual((await t.w.countSmallCoins()).count, 0);
+  t.w._scan = null;
+  await run(t);
+  assert.strictEqual((await t.w.countSmallCoins()).count, 0);
+  await t.finished;
 });
 
 test('combine: a failed build is tried again on a fresh connection, a few times', async () => {
@@ -224,7 +318,7 @@ test('combine: a failed build is tried again on a fresh connection, a few times'
   t.engine.hook = (m) => { if (m === 'prepare_combine' && t.engine.relayed.length && fail-- > 0) throw new Error('no connection to daemon'); };
   await run(t);
   assert.strictEqual((await t.finished).state, 'done');
-  const u = make(Array(600).fill(1000));
+  const u = make(Array(600).fill(1000), { offlineMs: 20 });
   u.engine.hook = (m) => { if (m === 'prepare_combine' && u.engine.relayed.length) throw new Error('no connection to daemon'); };
   await run(u);
   const e = await u.finished;
@@ -249,12 +343,10 @@ test('combine: nothing starts without a one-time grant, the token of the review 
   t.arm(); await assert.rejects(t.w.startCombine({ token: 'x'.repeat(32) }), /no longer ready/);
   await assert.rejects(t.w.startCombine({ token: r.token }), /not authorized/);
   t.arm(); await assert.rejects(t.w.relayPrepared({ token: r.token }), /no longer ready/);
-  t.w.combine.run.at -= 200_000;
+  t.w.combine.run.at -= 31 * 60_000;
   t.arm(); await assert.rejects(t.w.startCombine({ token: r.token }), /expired/);
   r = await t.w.prepareCombine({ asset: 'ZRS' });
-  await t.w.lock();
-  t.arm(); await assert.rejects(t.w.startCombine({ token: r.token }), /locked/);
-  t.w._unlocked = true;
+  await t.w.prepareTxs({ txConfigJson: '{}' });
   t.arm(); await assert.rejects(t.w.startCombine({ token: r.token }), /no longer ready/);
   assert.strictEqual(t.engine.relayed.length, 0);
 });
@@ -320,7 +412,7 @@ test('combine: sleep holds the run back, and it goes on after waking up without 
   assert.ok(t.w.combine.running);
   t.w.combine.sleep(false);
   const e = await t.finished;
-  assert.deepStrictEqual([e.state, e.sent, e.joined], ['done', 5, 600]);
+  assert.deepStrictEqual([e.state, e.sent, e.joined], ['done', 6, 600]);
 });
 
 test('combine: a network that is gone during sleep does not end the run', async () => {

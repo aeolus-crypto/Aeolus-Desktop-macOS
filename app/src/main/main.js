@@ -71,10 +71,8 @@ function setUp() {
     page: secure,
     stores: [settings, authStore, pins, vault, secure],
     onWipe: () => wipeAll(),
-    onCombine: (e) => {
-      ctx.alerts.markOwn(e.unsure ? e.hashes.concat(e.unsure) : e.hashes);
-      keepAwake(e.state === 'start' || e.state === 'batch');
-    },
+    onCombine: (e) => ctx.alerts.markOwn(e.hashes),
+    onAwake: keepAwake,
     dataDir: platform.paths.data,
     emit: (e) => { if (win && !win.isDestroyed()) win.webContents.send('zw-event', e); },
     log,
@@ -234,6 +232,7 @@ const ZW_METHODS = {
   prepareCombine: (w, a) => w.prepareCombine(a),
   startCombine: (w, a) => w.startCombine(a),
   stopCombine: (w) => w.stopCombine(),
+  countSmallCoins: (w) => w.countSmallCoins(),
   relayPrepared: async (w, a) => {
     const r = await w.relayPrepared(a);
     ctx.alerts.markOwn(((r && r.txs) || []).map((t) => t && t.hash));

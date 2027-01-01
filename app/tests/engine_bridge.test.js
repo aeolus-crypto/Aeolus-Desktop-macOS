@@ -334,7 +334,9 @@ etest('coins and prepare_combine check every field, take no address, and leave n
   const all = await e.call('prepare_combine', { asset: 'ZPH', max: 120, below: '50000' });
   assert.deepStrictEqual(all, { fee: '1', amount: '14999', count: 1, inputs: 3, left: 0, hash: 'a'.repeat(64) });
   assert.strictEqual((await e.inside()).freezes, 'tk100 fk100 tk100 ');
-  const two = await e.call('prepare_combine', { asset: 'ZPH', max: 2, below: '50000' });
+  const four = await e.call('prepare_combine', { asset: 'ZPH', max: 120, below: '1' }).catch((x) => x.message);
+  assert.match(four, /Nothing to combine/);
+  const two = await e.call('prepare_combine', { asset: 'ZPH', max: 2, below: '50000', spare: '10' });
   assert.deepStrictEqual([two.inputs, two.left], [2, 1]);
   await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', max: 2, below: '5000' }), /Nothing to combine/);
   assert.ok((await e.inside()).freezes.endsWith('tk100 '), (await e.inside()).freezes);
@@ -344,6 +346,7 @@ etest('coins and prepare_combine check every field, take no address, and leave n
   await assert.rejects(e.call('prepare_combine', { asset: 'ZPH' }), /Invalid request: max/);
   for (const max of [1, 145, 2.5, '5']) await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', max }), /Invalid request: max/);
   await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', max: 2, below: 5 }), /Invalid request: below/);
+  await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', max: 2, spare: 5 }), /Invalid request: spare/);
   await assert.rejects(e.call('prepare_combine', { asset: 'ZPH', max: 2, address: 'x' }), /Invalid request: unknown field/);
   e.stop();
 });

@@ -38,6 +38,7 @@
       prepareCombine:  function (m) { return P.prepareCombine({ asset: m.asset, nodeUrl: m.nodeUrl || '' }); },
       startCombine:    function (m) { return P.startCombine({ token: m.token }); },
       stopCombine:     function () { return P.stopCombine(); },
+      countSmallCoins: function () { return P.countSmallCoins(); },
       relayPrepared:   function (m) { return P.relayPrepared({ token: m.token, nodeUrl: m.nodeUrl || '' }); },
       discardPrepared: function () { return P.discardPrepared(); },
       getTxHistory: function () { return P.getTxHistory(); },

@@ -6,7 +6,7 @@ const METHODS = [
   'warmUp', 'open', 'setDaemon', 'setListener', 'sync', 'stopSyncing', 'createKeys', 'restoreKeys',
   'createSubaddress', 'getPrices', 'getTxHistory', 'getBalances', 'validateAddress', 'getReserveInfo',
   'enrollSendPin', 'authorizeSend', 'prepareTxs', 'relayPrepared', 'discardPrepared', 'rescanWallet',
-  'prepareCombine', 'startCombine', 'stopCombine',
+  'prepareCombine', 'startCombine', 'stopCombine', 'countSmallCoins',
   'closeWallet', 'wipe', 'holdSecrets', 'httpPost', 'torStart', 'torStatus',
   'startBackgroundSync', 'stopBackgroundSync', 'setPaymentAlerts', 'getBgLog',
   'unlock', 'lock',

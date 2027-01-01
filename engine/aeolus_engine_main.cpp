@@ -8,6 +8,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -159,7 +160,8 @@ const std::vector<Method>& methods() {
     {"coins", false, {{"asset", Field::Str, true, 8, 0, 0}}},
     {"prepare_combine", false, {{"asset", Field::Str, true, 8, 0, 0},
                                 {"max", Field::Int, true, 0, 2, 144},
-                                {"below", Field::Str, false, 20, 0, 0}}},
+                                {"below", Field::Str, false, 20, 0, 0},
+                                {"spare", Field::Str, false, 20, 0, 0}}},
     {"relay_prepared", false, {}},
     {"discard_prepared", false, {}},
     {"abandon", false, {{"txid", Field::Str, true, 64, 0, 0}}},
@@ -863,15 +865,21 @@ std::string m_coins(const Val& p) {
   return out + "]}";
 }
 
+constexpr size_t kKeptApart = 3;
+
 std::string m_prepare_combine(const Val& p) {
   need_wallet();
   discard();
-  const std::string asset = sval(p, "asset"), limit = sval(p, "below");
+  const std::string asset = sval(p, "asset"), limit = sval(p, "below"), extra = sval(p, "spare");
   const size_t max = (size_t)ival(p, "max");
   const uint64_t below = limit.empty() ? 0 : atoms(limit);
   std::vector<Coin> small, big;
   for (Coin& c : coins(asset)) (below && c.amount >= below ? big : small).push_back(std::move(c));
   if (small.size() < 2) throw Fail("Nothing to combine");
+  if (big.size() > kKeptApart) {
+    small.insert(small.begin(), std::make_move_iterator(big.begin() + kKeptApart), std::make_move_iterator(big.end()));
+    big.erase(big.begin() + kKeptApart, big.end());
+  }
 
   struct Thaw {
     ~Thaw() { try { thaw_leftovers(); } catch (...) {} }
@@ -888,7 +896,8 @@ std::string m_prepare_combine(const Val& p) {
     } else {
       uint64_t sum = 0;
       for (size_t i = 0; i < max; i++) sum = add(sum, small[i].amount);
-      b = prepare_transfer(q, asset, {{own, sum - std::min(sum / 100, (sum - small[0].amount) / 2)}});
+      const uint64_t spare = std::max(small[max - 1].amount / 2, extra.empty() ? 0 : atoms(extra));
+      b = prepare_transfer(q, asset, {{own, sum - std::min(spare, (sum - small[0].amount) / 2)}});
     }
   } catch (const Fail& e) {
     if (e.code == kNoFunds) throw Fail("Transaction cannot pay for itself", e.code);

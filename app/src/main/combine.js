@@ -4,17 +4,26 @@ const crypto = require('crypto');
 
 const MAX_COINS = 144;
 const BATCH = 120;
+const FIRST_BATCH = 20;
+const KEPT_APART = 3;
+const USUAL_FEE_PER_COIN = 20_000_000n;
 const ASSETS = new Set(['ZPH', 'ZSD', 'ZRS', 'ZYS']);
-const REVIEW_TTL = 180_000;
+const REVIEW_TTL = 30 * 60_000;
+const SEND_REVIEW_TTL = 180_000;
+const OFFLINE_MS = 60 * 60_000;
+const LONGEST_WAIT_MS = 30_000;
+const DAEMON = 11;
 const MAX_FAILURES = 3;
+const MAX_UNSURE = 3;
 const MAY_BE_SENT = new Set([16, 20]);
+
+class Final extends Error {}
 
 const text = (e) => String((e && e.message) || e);
 const isDecoyRefusal = (e, c) => e.code === 16 && !!c && !!c.hash && text(e).includes(c.hash) && /anity check failed/.test(text(e));
+const isOffline = (e) => !(e instanceof Final) && (e.code === DAEMON || e.code === undefined);
 const sum = (a) => a.reduce((x, y) => x + y, 0n);
 const max = (a, b) => (a > b ? a : b);
-
-class Final extends Error {}
 
 class Combiner {
   constructor(call, asset) {
@@ -29,30 +38,38 @@ class Combiner {
     this.current = null;
     this.coins = this.batches = 0;
     this.sent = this.joined = this.failures = this.refusals = 0;
+    this.unsure = this.unsureInARow = this.lost = 0;
+    this.failingSince = this.firstAt = this.firstHandled = 0;
     this.fees = this.amount = 0n;
     this.hashes = [];
+    this.parts = {};
     this.running = this.stopping = this.sending = false;
   }
 
+  get handled() { return this.joined + this.lost; }
+
   async build() {
     this.current = null;
-    if (this.coins && this.joined >= this.coins) return false;
     const all = (await this.call('coins', { asset: this.asset })).amounts.map(BigInt).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     if (!this.coins) this.limit = Combiner.limitFor(all);
-    const small = this.limit ? all.filter((a) => a < this.limit) : all;
-    if (small.length < (this.sent === 0 || this.size < BATCH ? 2 : 10)) return false;
+    const small = this.limit ? all.filter((a) => a < this.limit).length : all.length;
+    if (small < (this.sent === 0 || this.size < BATCH ? 2 : 10)) return false;
+    if (this.coins && !this.limit && this.handled >= this.coins) return false;
+    const count = small + Math.max(0, all.length - small - KEPT_APART);
     if (!this.coins) {
-      this.coins = small.length;
-      this.batches = small.length <= MAX_COINS ? 1 : Math.ceil(small.length / this.size);
+      this.coins = count;
+      this.batches = count <= MAX_COINS ? 1 : 1 + Math.ceil((count - FIRST_BATCH) / this.size);
     }
-    if (this.resized) this.batches = this.sent + Math.ceil(small.length / this.size);
+    if (this.resized) this.batches = this.sent + Math.ceil(count / this.size);
     this.resized = false;
-    const most = this.size === BATCH && small.length <= MAX_COINS ? MAX_COINS : this.size;
+    const whole = this.size === BATCH && count <= MAX_COINS;
+    const most = whole ? MAX_COINS : this.sent === 0 && this.size === BATCH ? FIRST_BATCH : this.size;
+    const spare = (this.feePerCoin === null ? USUAL_FEE_PER_COIN : this.feePerCoin) * BigInt(most + 2);
     let p;
     try {
-      p = await this.call('prepare_combine', { asset: this.asset, max: most, ...(this.limit ? { below: String(this.limit) } : {}) });
+      p = await this.call('prepare_combine', { asset: this.asset, max: most, spare: String(spare), ...(this.limit ? { below: String(this.limit) } : {}) });
     } catch (e) {
-      const tried = Math.min(most, small.length);
+      const tried = Math.min(most, count);
       if (/too big/.test(text(e)) && tried > 12) { this.size = Math.floor(tried / 2); this.resized = true; return this.build(); }
       if (/Nothing to combine/.test(text(e))) return false;
       if (/cannot pay for itself/.test(text(e))) {
@@ -74,12 +91,40 @@ class Combiner {
   sentBatch(txs) {
     const c = this.current;
     this.current = null;
-    this.hashes.push((txs && txs[0] && txs[0].hash) || c.hash);
+    const hash = (txs && txs[0] && txs[0].hash) || c.hash;
+    this.hashes.push(hash);
+    this.parts[hash] = c.inputs;
     this.joined += c.inputs;
     this.fees += c.fee;
     this.amount += c.amount;
     this.sent++;
-    this.failures = 0;
+    this.failures = this.failingSince = this.unsureInARow = 0;
+  }
+
+  unanswered() {
+    const c = this.current;
+    this.current = null;
+    if (c.hash) {
+      this.hashes.push(c.hash);
+      this.parts[c.hash] = c.inputs;
+    }
+    this.lost += c.inputs;
+    this.unsure++;
+    this.unsureInARow++;
+    this.resized = true;
+  }
+
+  leftMs() {
+    const now = Date.now();
+    if (!this.firstAt && this.handled) { this.firstAt = now; this.firstHandled = this.handled; }
+    const since = this.handled - this.firstHandled;
+    return since > 0 ? Math.round(((now - this.firstAt) * Math.max(0, this.coins - this.handled)) / since) : -1;
+  }
+
+  static countSmall(all) {
+    const sorted = all.map(BigInt).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const limit = Combiner.limitFor(sorted);
+    return limit ? sorted.filter((a) => a < limit).length : sorted.length;
   }
 
   smaller(used) {
@@ -99,12 +144,15 @@ class Combiner {
 }
 
 class Combine {
-  constructor(wallet, { onEvent = () => {}, retryMs = 3000, waitMs = 1000 } = {}) {
+  constructor(wallet, { onEvent = () => {}, onAwake = () => {}, retryMs = 3000, waitMs = 1000, offlineMs = OFFLINE_MS } = {}) {
     this.w = wallet;
     this.onEvent = onEvent;
     this.retryMs = retryMs;
     this.waitMs = waitMs;
+    this.onAwake = onAwake;
+    this.offlineMs = offlineMs;
     this.run = null;
+    this.waiting = null;
     this.asleep = false;
   }
 
@@ -119,15 +167,49 @@ class Combine {
       if (this.running) throw new Error('Your coins are already being combined');
       await w._clearPrepared();
       w._ready();
-      await w._connect(nodeUrl || w.nodeUrl);
-      const c = new Combiner((m, p) => this._call(m, p), asset);
-      if (!(await w._busy(() => c.build()))) return { token: 'none', fee: '0', amount: '0', inputs: 0, coins: c.coins, batches: 0 };
+      const c = this.run = new Combiner((m, p) => this._call(m, p), asset);
+      this.onAwake(true);
+      try {
+        const ready = await this._first(c, nodeUrl || w.nodeUrl);
+        if (this.run !== c) throw new Error('The wallet was closed');
+        if (!ready) this.run = null;
+      } catch (e) {
+        if (this.run === c) this.run = null;
+        throw e;
+      } finally { this.onAwake(false); }
+      if (!c.current) return { token: 'none', fee: '0', amount: '0', inputs: 0, coins: c.coins, batches: 0 };
       c.refusals = 0;
       c.token = crypto.randomBytes(16).toString('hex');
       c.at = Date.now();
-      this.run = c;
       const p = c.current;
       return { token: c.token, fee: String(p.fee), amount: String(p.amount), inputs: p.inputs, coins: c.coins, batches: c.batches, ttlMs: REVIEW_TTL };
+    });
+  }
+
+  async _first(c, node) {
+    for (let tries = 0; ; tries++) {
+      try {
+        await this.w._connect(node, { fresh: tries > 0, timeout: tries ? 180 : 0 });
+        return await this.w._busy(() => c.build());
+      } catch (e) {
+        if (!isOffline(e) || tries === MAX_FAILURES || this.run !== c) throw e;
+        this.w.log('combine: first batch, trying again: ' + text(e));
+        await new Promise((r) => setTimeout(r, this.retryMs * (tries + 1)));
+        if (this.run !== c) throw e;
+      }
+    }
+  }
+
+  count() {
+    const w = this.w;
+    return w._serial(async () => {
+      let most = { asset: 'ZPH', count: 0 };
+      if (!w.open || w.scan || this.run) return most;
+      for (const asset of ASSETS) {
+        const count = Combiner.countSmall((await this._call('coins', { asset })).amounts);
+        if (count > most.count) most = { asset, count };
+      }
+      return most;
     });
   }
 
@@ -143,6 +225,7 @@ class Combine {
       if (Date.now() - c.at > REVIEW_TTL) { await w._clearPrepared(); throw new Error('This review expired — press Combine Coins again'); }
       c.running = true;
       c.token = '';
+      this.onAwake(true);
       w.log('combine started: ' + c.coins + ' coins, about ' + c.batches + ' batches');
       this._event(c, 'start');
       this._next(c);
@@ -152,6 +235,7 @@ class Combine {
 
   stop() {
     if (this.run) this.run.stopping = true;
+    if (this.waiting) this.waiting();
     return { ok: true };
   }
 
@@ -180,7 +264,10 @@ class Combine {
 
   _next(c, ms = 0) {
     const go = () => { this.w._serial(() => this._step(c)).catch((e) => this.w.log('combine: ' + text(e))); };
-    if (ms) setTimeout(go, ms); else go();
+    if (!ms) return go();
+    const wake = () => { clearTimeout(t); if (this.waiting === wake) this.waiting = null; go(); };
+    const t = setTimeout(wake, ms);
+    this.waiting = wake;
   }
 
   async _rest(c) {
@@ -195,7 +282,7 @@ class Combine {
     if (this.run !== c) return;
     if (!w.open || c.stopping) return this._end(c, 'stopped');
     if (this.asleep) return this._rest(c);
-    if (w.prepared && Date.now() - w.prepared.at < REVIEW_TTL) return this._next(c, this.waitMs);
+    if (w.prepared && Date.now() - w.prepared.at < SEND_REVIEW_TTL) return this._next(c, this.waitMs);
     c.sending = false;
     let txs;
     try {
@@ -212,23 +299,39 @@ class Combine {
       if (c.sending) {
         c.sending = false;
         const refused = isDecoyRefusal(e, c.current);
-        if (refused || !e.answered || MAY_BE_SENT.has(e.code)) {
-          let freed = false;
-          if (refused) { try { await this._call('abandon', { txid: c.current.hash }); freed = true; } catch (f) { w.log('combine: refused coins not freed: ' + text(f)); } }
+        if (refused) {
+          try { await this._call('abandon', { txid: c.current.hash }); } catch (f) {
+            w.log('combine: refused coins not freed: ' + text(f));
+            if (this.run !== c) return;
+            c.unanswered();
+            return this._end(c, 'unsure', why);
+          }
           if (this.run !== c) return;
-          if (!freed) return this._end(c, 'unsure', why);
           try { c.smaller(c.current.inputs); } catch (f) { return this._end(c, 'error', text(f)); }
           w.log('combine: the node refused the batch, making smaller ones');
           return this._next(c);
+        }
+        if (!e.answered || MAY_BE_SENT.has(e.code)) {
+          c.unanswered();
+          if (!e.answered || c.unsureInARow === MAX_UNSURE) return this._end(c, 'unsure', why);
+          w.log('combine: no clear answer for a batch, leaving its coins alone: ' + why);
+          this._event(c, 'batch');
+          return this._next(c, this.waitMs);
         }
         c.current = null;
       }
       if (c.current) { try { await w.engine.call('discard_prepared'); } catch (_) {} }
       c.current = null;
       if (this.run !== c) return;
-      if (e instanceof Final || c.stopping || (++c.failures > MAX_FAILURES && !this.asleep)) return this._end(c, 'error', why);
+      if (e instanceof Final) return this._end(c, 'error', why);
+      if (c.stopping) return this._end(c, 'stopped');
+      c.failures++;
+      c.failingSince = c.failingSince || Date.now();
+      const giveUp = isOffline(e) ? Date.now() - c.failingSince > this.offlineMs : c.failures > MAX_FAILURES;
+      if (giveUp && !this.asleep) return this._end(c, 'error', why);
       w.log('combine problem, trying again: ' + why);
-      return this._next(c, this.retryMs * c.failures);
+      if (c.failures >= MAX_FAILURES) this._event(c, 'waiting', why);
+      return this._next(c, Math.min(this.retryMs * c.failures, LONGEST_WAIT_MS));
     }
     if (this.run !== c) return;
     c.sentBatch(txs);
@@ -241,6 +344,7 @@ class Combine {
     if (this.run === c) this.run = null;
     if (!c.running) return;
     c.running = false;
+    this.onAwake(false);
     this.w.log('combine ' + state + ': ' + c.joined + ' coins in ' + c.sent + ' batches' + (why ? ' · ' + why : ''));
     this._event(c, state, why);
   }
@@ -249,8 +353,8 @@ class Combine {
     const e = {
       type: 'combine', state, message, id: c.id, asset: c.asset, sent: c.sent, batches: Math.max(c.batches, c.sent), joined: c.joined,
       coins: c.coins, fees: String(c.fees), amount: String(c.amount), hashes: c.hashes.slice(), refusals: c.refusals,
+      parts: { ...c.parts }, unsure: c.unsure, handled: c.handled, leftMs: c.leftMs(),
     };
-    if (state === 'unsure' && c.current && c.current.hash) e.unsure = c.current.hash;
     this.onEvent(e);
     if (!this.w.wiped) this.w.emit(e);
   }
